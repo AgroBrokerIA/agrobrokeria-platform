@@ -77,7 +77,7 @@ async function queryOfficialPadron(cuit:string) {
   return {configured:true,found:true,estadoClave,tipoClave:tag(general,"tipoClave"),tipoPersona:tag(general,"tipoPersona"),impuestos,actividades,monotributoDetectado,monotributoInformado:!!monotributoBlock||!!monotributoError,monotributoError};
 }
 
-async function processArcaVerification(sb:any,verification:any,actorToken:string) {
+async function processArcaVerification(sb:any,verification:any) {
   const now=new Date().toISOString();
   const {data:company,error:companyError}=await sb.from("empresas").select("id,cuit,tipo_empresa").eq("id",verification.empresa_id).maybeSingle();
   if(companyError)throw companyError;if(!company)throw new Error("EMPRESA_NO_ENCONTRADA");
@@ -153,7 +153,7 @@ Deno.serve(async(req:Request)=>{
       requests=[verification];
     }
     const results=[];
-    for(const verification of requests){try{results.push(await processArcaVerification(sb,verification,actorToken));}catch(error){results.push({id:verification.id,estado:"PENDIENTE",detalle:error instanceof Error?error.message:"ERROR_DE_CONSULTA"});}}
+    for(const verification of requests){try{results.push(await processArcaVerification(sb,verification));}catch(error){results.push({id:verification.id,estado:"PENDIENTE",detalle:error instanceof Error?error.message:"ERROR_DE_CONSULTA"});}}
     return json({ok:true,procesadas:results.length,resultados:results});
   }catch(error){return json({error:error instanceof Error?error.message:"SYNC_ERROR"},500);}
 });
