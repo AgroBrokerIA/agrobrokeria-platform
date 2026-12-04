@@ -55,16 +55,7 @@ async function queryOfficialPadron(cuit:string,verificationId:string,actorToken:
   const cert=getPem("ARCA_CERTIFICATE_BASE64")||getPem("ARCA_CERTIFICATE_PEM");
   const key=getPem("ARCA_PRIVATE_KEY_BASE64")||getPem("ARCA_PRIVATE_KEY_PEM");
   if(!cert||!key||!Deno.env.get("ARCA_CUIT")) {
-    const proxyUrl=Deno.env.get("ARCA_PADRON_PROXY_URL")||"https://agrobrokeria-platform-agrobroker.vercel.app/api/arca/padron";
-    const response=await fetch(proxyUrl,{
-      method:"POST",
-      headers:{Authorization:`Bearer ${actorToken}`,"Content-Type":"application/json"},
-      body:JSON.stringify({verification_id:verificationId}),
-      signal:AbortSignal.timeout(30000)
-    });
-    const payload:any=await response.json().catch(()=>({}));
-    if(!response.ok||!payload?.ok||!payload?.result)throw new Error(payload?.error||`ARCA_PADRON_PROXY_HTTP_${response.status}`);
-    return payload.result;
+    throw new Error("CREDENCIALES_ARCA_NO_CONFIGURADAS");
   }
   const ticket=await obtainTicket(cert,key);
   const endpoint=environment()==="PRODUCCION"
