@@ -1,0 +1,26 @@
+name: Market data sync tests
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/market-data-sync/**"
+      - ".github/workflows/market-data-sync-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/market-data-sync/**"
+      - ".github/workflows/market-data-sync-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  parser-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run market parser unit tests
+        run: deno test --no-check supabase/functions/market-data-sync/parsing_test.ts
