@@ -33,6 +33,7 @@ Deno.test("does not infer a currency when a row has no explicit marker", () => {
   if (extractOrientativeCurrencyMatches("Bahía Blanca 180.000").length !== 0) throw new Error("unmarked value accepted");
 });
 
+// Regression coverage for invalid dates returned by external market sources.
 Deno.test("strictly validates day-first dates", () => {
   if (parseStrictDayFirstDate("9/12/2026") !== "2026-12-09") throw new Error("valid date not normalized");
   if (parseStrictDayFirstDate("31/04/2026") !== null) throw new Error("invalid month day accepted");
