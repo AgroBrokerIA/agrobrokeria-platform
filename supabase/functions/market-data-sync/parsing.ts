@@ -3,7 +3,10 @@ export type OrientativeReportMetadata = { date: string; currency: "USD" | "ARS" 
 export function parseOrientativeReportHeader(header: string): OrientativeReportMetadata | null {
   const dateMatch = header.replace(/\s+/g, " ").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (!dateMatch) return null;
-  const date = dateMatch[3] + "-" + dateMatch[2].padStart(2, "0") + "-" + dateMatch[1].padStart(2, "0");
+  const day = Number(dateMatch[1]), month = Number(dateMatch[2]), year = Number(dateMatch[3]);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+  if (parsedDate.getUTCFullYear() !== year || parsedDate.getUTCMonth() !== month - 1 || parsedDate.getUTCDate() !== day) return null;
+  const date = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
   const currency: "USD" | "ARS" | null =
     /(USD|U[$]S|US[$])/i.test(header) ? "USD" :
     /(ARS|[$])/i.test(header) ? "ARS" : null;
