@@ -17,6 +17,7 @@ Deno.test("parses report date and ARS currency", () => {
 Deno.test("rejects header without date or currency", () => {
   if (parseOrientativeReportHeader("Precios orientativos en pesos") !== null) throw new Error("header without date accepted");
   if (parseOrientativeReportHeader("Precios orientativos 09/12/2026") !== null) throw new Error("header without currency accepted");
+  if (parseOrientativeReportHeader("Precios orientativos 32/12/2026 USD") !== null) throw new Error("invalid calendar date accepted");
 });
 
 Deno.test("extracts explicit currency values and price ranges", () => {
