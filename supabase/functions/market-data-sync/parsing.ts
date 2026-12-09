@@ -42,6 +42,6 @@ const COMMODITY_CATALOG_ALIASES: Record<string, string> = {
 };
 
 export function commodityCatalogName(name: string): string {
-  const key = name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+  const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
   return COMMODITY_CATALOG_ALIASES[key] ?? name;
 }
