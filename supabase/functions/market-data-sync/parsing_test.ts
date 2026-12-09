@@ -2,6 +2,7 @@ import {
   currencyFromOrientativeMarker,
   extractOrientativeCurrencyMatches,
   parseOrientativeReportHeader,
+  parseStrictDayFirstDate,
 } from "./parsing.ts";
 
 Deno.test("parses report date and USD currency", () => {
@@ -30,4 +31,11 @@ Deno.test("extracts explicit currency values and price ranges", () => {
 
 Deno.test("does not infer a currency when a row has no explicit marker", () => {
   if (extractOrientativeCurrencyMatches("Bahía Blanca 180.000").length !== 0) throw new Error("unmarked value accepted");
+});
+
+Deno.test("strictly validates day-first dates", () => {
+  if (parseStrictDayFirstDate("9/12/2026") !== "2026-12-09") throw new Error("valid date not normalized");
+  if (parseStrictDayFirstDate("31/04/2026") !== null) throw new Error("invalid month day accepted");
+  if (parseStrictDayFirstDate("29/02/2025") !== null) throw new Error("invalid leap day accepted");
+  if (parseStrictDayFirstDate("29/02/2024") !== "2024-02-29") throw new Error("valid leap day rejected");
 });
