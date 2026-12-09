@@ -98,7 +98,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
   const reportDateMatch=reportHeader.match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
   const reportDate=reportDateMatch?dateFromText(reportDateMatch[1]):null;
   if(!reportDate)throw new Error("BCP_ORIENTATIVES_REPORT_DATE_NOT_FOUND");
-  const reportCurrency=/\b(?:USD|U\$S|US\$)\b/i.test(reportHeader)?"USD":/\bARS\b|\$/.test(reportHeader)?"ARS":null;
+  const reportCurrency=/(USD|U\\$S|US\\$)/i.test(reportHeader)?"USD":/(ARS|\\$)/i.test(reportHeader)?"ARS":null;
   let commodity="";
   const productMap:[RegExp,string][]=[
    [/^TRIGO\b/i,"TRIGO"],[/^CEBADA\b/i,"CEBADA"],[/^MA[IÍ]Z\b/i,"MAIZ"],[/^SOJA\b/i,"SOJA"],[/^GIRASOL\b/i,"GIRASOL"],[/^SORGO\b/i,"SORGO"]
@@ -114,7 +114,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
    let detail=locality[2]||"";
    if(!detail&&lines[idx+1]&&!/^(Bah[ií]a Blanca|Necochea|Tres Arroyos|Pig[uü][eé]|Tandil|San Cayetano|Daireaux|Dorrego|Gral\.?\s*Pico)/i.test(lines[idx+1].text))detail=lines[idx+1].text;
    if(!detail||/^[-–—]+$/.test(detail))continue;
-   const currencyMatches=[...detail.matchAll(/u\s*\$?\s*s?\s*(\d{2,6}(?:[.,]\d{1,2})?(?:\s*-\s*\d{2,6}(?:[.,]\d{1,2})?)?)/gi)];
+   const currencyMatches=[...detail.matchAll(/(U\\s*\\$\\s*S|US\\$|USD|\\$)\\s*(\\d{2,6}(?:[.,]\\d{1,2})?(?:\\s*-\\s*\\d{2,6}(?:[.,]\\d{1,2})?)?)/gi)];
    if(!currencyMatches.length)continue;
    const id=await commodityId(commodity);
    let previousMatchEnd=0;
