@@ -1,5 +1,5 @@
 import { parseHTML } from "npm:linkedom@0.18.12";
-import { currencyFromOrientativeMarker, extractOrientativeCurrencyMatches, parseOrientativeReportHeader, parseStrictDayFirstDate } from "./parsing.ts";
+import { commodityCatalogName, currencyFromOrientativeMarker, extractOrientativeCurrencyMatches, parseOrientativeReportHeader, parseStrictDayFirstDate } from "./parsing.ts";
 import DOMMatrixPolyfill from "npm:@thednp/dommatrix@2.0.12";
 (globalThis as any).DOMMatrix=DOMMatrixPolyfill;
 (globalThis as any).process=undefined;
@@ -12,7 +12,7 @@ const norm=(s:string)=>s.replace(/\s+/g," ").trim();
 function num(s:string){const r=norm(s).replace(/[$u\$s\/tn]/gi,"").trim();if(!r||/^(S\/C|—|-)$/.test(r))return null;const m=r.match(/-?\d[\d.]*,?\d*/);if(!m)return null;const t=m[0],n=t.includes(",")?Number(t.replace(/\./g,"").replace(",",".")):Number(t.replace(/,/g,""));return Number.isFinite(n)?n:null}
 function dateFromText(s:string){const m=norm(s).match(/(\d{1,2}\/\d{1,2}\/\d{4})/);return m?parseStrictDayFirstDate(m[1]):null}
 function code(s:string){return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase()}
-async function commodityId(name:string){const {data}=await db.from("commodities").select("id").eq("codigo",code(name)).maybeSingle();return data?.id??null}
+async function commodityId(name:string){const {data:byCode}=await db.from("commodities").select("id").eq("codigo",code(name)).maybeSingle();if(byCode?.id)return byCode.id;const catalogName=commodityCatalogName(name);const {data:byName}=await db.from("commodities").select("id").eq("nombre",catalogName).maybeSingle();return byName?.id??null}
 let recordsSeen=0;
 async function save(q:any){recordsSeen++;const stable={source:q.source,source_reference:q.source_reference,market_date:q.market_date,commodity_id:q.commodity_id,product_id:q.product_id,variety:q.variety,position:q.position,market:q.market,port:q.port,price_type:q.price_type,price:q.price,currency:q.currency,unit:q.unit,orientative_terms:q.price_type==="PRECIO_ORIENTATIVO"?{raw_value:q.payload?.raw_value??null,delivery_terms:q.payload?.delivery_terms??null}:null};const fp=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(stable)));q.fingerprint=Array.from(new Uint8Array(fp)).map(b=>b.toString(16).padStart(2,"0")).join("");const {data,error}=await db.from("market_quotes").upsert(q,{onConflict:"fingerprint",ignoreDuplicates:true}).select("id");if(error)throw error;return data?.length??0}
 async function html(url:string){const origin=new globalThis.URL(url).origin;const r=await fetch(url,{headers:{"user-agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36","accept":"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8","accept-language":"es-AR,es;q=0.9,en;q=0.8","referer":origin+"/","origin":origin}});if(!r.ok)throw new Error("SOURCE_HTTP_"+r.status);return await r.text()}
