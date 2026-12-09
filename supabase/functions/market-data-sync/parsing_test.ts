@@ -2,6 +2,7 @@ import {
   currencyFromOrientativeMarker,
   extractOrientativeCurrencyMatches,
   parseOrientativeReportHeader,
+  commodityCatalogName,
   parseStrictDayFirstDate,
 } from "./parsing.ts";
 
@@ -39,4 +40,11 @@ Deno.test("strictly validates day-first dates", () => {
   if (parseStrictDayFirstDate("31/04/2026") !== null) throw new Error("invalid month day accepted");
   if (parseStrictDayFirstDate("29/02/2025") !== null) throw new Error("invalid leap day accepted");
   if (parseStrictDayFirstDate("29/02/2024") !== "2024-02-29") throw new Error("valid leap day rejected");
+});
+
+Deno.test("resolves commodity catalog aliases to existing display names", () => {
+  if (commodityCatalogName("ACEITE_SOJA") !== "Aceite de soja crudo") throw new Error("soybean oil alias missing");
+  if (commodityCatalogName("HARINA_SOJA") !== "Harina / Pellets de soja de alta proteína (Forraje)") throw new Error("soybean meal alias missing");
+  if (commodityCatalogName("EXPELLER_SOJA") !== "Expeller de soja") throw new Error("soybean expeller alias missing");
+  if (commodityCatalogName("Maíz") !== "Maíz") throw new Error("unmapped commodity name changed");
 });
