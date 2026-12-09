@@ -12,7 +12,8 @@ export function parseOrientativeReportHeader(header: string): OrientativeReportM
 }
 
 export function extractOrientativeCurrencyMatches(detail: string): RegExpMatchArray[] {
-  return [...detail.matchAll(/(U\\s*[$]\\s*S|US[$]|USD|[$])\\s*(\\d{2,6}(?:[.,]\\d{1,2})?(?:\\s*-\\s*\\d{2,6}(?:[.,]\\d{1,2})?)?)/gi)];
+  const value = "(?:\\\\d{1,3}(?:\\\\.\\\\d{3})+(?:,\\\\d{1,2})?|\\\\d{2,6}(?:[.,]\\\\d{1,2})?)";
+  return [...detail.matchAll(new RegExp("(U\\\\s*[$]\\\\s*S|US[$]|USD|[$])\\\\s*(" + value + "(?:\\\\s*-\\\\s*" + value + ")?)", "gi"))];
 }
 
 export function currencyFromOrientativeMarker(marker: string): "USD" | "ARS" {
