@@ -95,10 +95,10 @@ async function parseBahiaOrientatives(body:string,runId:string){
   }
   const lines=[...grouped.entries()].sort((a,b)=>b[0]-a[0]).map(([y,items])=>({y,text:items.sort((a,b)=>a.x-b.x).map(x=>x.text).join(" ").replace(/\s+/g," ").trim()})).filter(x=>x.text);
   const reportHeader=lines.slice(0,12).map(x=>x.text).join(" ");
-  const reportDateMatch=reportHeader.match(/(\\d{1,2}\\/\\d{1,2}\\/\\d{4})/);
+  const reportDateMatch=reportHeader.match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
   const reportDate=reportDateMatch?dateFromText(reportDateMatch[1]):null;
   if(!reportDate)throw new Error("BCP_ORIENTATIVES_REPORT_DATE_NOT_FOUND");
-  const reportCurrency=/\\b(?:USD|U\\$S|US\\$)\\b/i.test(reportHeader)?"USD":/\\bARS\\b|\\$/.test(reportHeader)?"ARS":null;
+  const reportCurrency=/\b(?:USD|U\$S|US\$)\b/i.test(reportHeader)?"USD":/\bARS\b|\$/.test(reportHeader)?"ARS":null;
   let commodity="";
   const productMap:[RegExp,string][]=[
    [/^TRIGO\b/i,"TRIGO"],[/^CEBADA\b/i,"CEBADA"],[/^MA[IÍ]Z\b/i,"MAIZ"],[/^SOJA\b/i,"SOJA"],[/^GIRASOL\b/i,"GIRASOL"],[/^SORGO\b/i,"SORGO"]
@@ -129,7 +129,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
     const future=/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|futuro)\b|\b\d{1,2}\/\d{1,2}\b/i.test(positionContext);
     const available=/\b(disp|disponible)\b/i.test(positionContext);
     const position=available?"DISPONIBLE":future?"FUTURO":"SIN_POSICION";
-    const currency=/^(U\\s*\\$\\s*S|US\\$|USD)$/i.test(match[1].trim())?"USD":"ARS";
+    const currency=/^(U\s*\$\s*S|US\$|USD)$/i.test(match[1].trim())?"USD":"ARS";
     if(currency!==reportCurrency)continue;
     saved+=await save({source:"Bolsa de Cereales y Productos de Bahía Blanca - Precios Orientativos",source_reference:pdfUrl,market_date:reportDate,published_at:null,commodity_id:id,product_id:null,variety:null,position,market:"BAHIA_BLANCA",port:localityName,price_type:"PRECIO_ORIENTATIVO",price:value,currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:commodity,locality:localityName,position,raw_value:raw,raw_line:line,raw_detail:detail,range_high:raw.includes("-")?Number(raw.split("-")[1].replace(/\./g,"").replace(",",".")):null,delivery_terms:deliveryTerms.slice(0,80),report_pdf:pdfUrl,run_id:runId,secondary_source:false}});
    }
