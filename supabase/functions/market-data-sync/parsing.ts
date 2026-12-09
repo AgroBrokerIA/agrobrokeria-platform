@@ -32,3 +32,16 @@ export function extractOrientativeCurrencyMatches(detail: string): RegExpMatchAr
 export function currencyFromOrientativeMarker(marker: string): "USD" | "ARS" {
   return /^(U\s*[$]\s*S|US[$]|USD)$/i.test(marker.trim()) ? "USD" : "ARS";
 }
+
+const COMMODITY_CATALOG_ALIASES: Record<string, string> = {
+  ACEITE_SOJA: "Aceite de soja crudo",
+  ACEITE_GIRASOL: "Aceite de girasol",
+  HARINA_SOJA: "Harina / Pellets de soja de alta proteína (Forraje)",
+  PELLETS_SOJA: "Harina / Pellets de soja de alta proteína (Forraje)",
+  EXPELLER_SOJA: "Expeller de soja",
+};
+
+export function commodityCatalogName(name: string): string {
+  const key = name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+  return COMMODITY_CATALOG_ALIASES[key] ?? name;
+}
