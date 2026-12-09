@@ -12,7 +12,8 @@ function num(s:string){const r=norm(s).replace(/[$u\$s\/tn]/gi,"").trim();if(!r|
 function dateFromText(s:string){const m=norm(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):null}
 function code(s:string){return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase()}
 async function commodityId(name:string){const {data}=await db.from("commodities").select("id").eq("codigo",code(name)).maybeSingle();return data?.id??null}
-async function save(q:any){const stable={source:q.source,source_reference:q.source_reference,market_date:q.market_date,commodity_id:q.commodity_id,product_id:q.product_id,variety:q.variety,position:q.position,market:q.market,port:q.port,price_type:q.price_type,price:q.price,currency:q.currency,unit:q.unit,orientative_terms:q.price_type==="PRECIO_ORIENTATIVO"?{raw_value:q.payload?.raw_value??null,delivery_terms:q.payload?.delivery_terms??null}:null};const fp=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(stable)));q.fingerprint=Array.from(new Uint8Array(fp)).map(b=>b.toString(16).padStart(2,"0")).join("");const {data,error}=await db.from("market_quotes").upsert(q,{onConflict:"fingerprint",ignoreDuplicates:true}).select("id");if(error)throw error;return data?.length??0}
+let recordsSeen=0;
+async function save(q:any){recordsSeen++;const stable={source:q.source,source_reference:q.source_reference,market_date:q.market_date,commodity_id:q.commodity_id,product_id:q.product_id,variety:q.variety,position:q.position,market:q.market,port:q.port,price_type:q.price_type,price:q.price,currency:q.currency,unit:q.unit,orientative_terms:q.price_type==="PRECIO_ORIENTATIVO"?{raw_value:q.payload?.raw_value??null,delivery_terms:q.payload?.delivery_terms??null}:null};const fp=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(stable)));q.fingerprint=Array.from(new Uint8Array(fp)).map(b=>b.toString(16).padStart(2,"0")).join("");const {data,error}=await db.from("market_quotes").upsert(q,{onConflict:"fingerprint",ignoreDuplicates:true}).select("id");if(error)throw error;return data?.length??0}
 async function html(url:string){const origin=new globalThis.URL(url).origin;const r=await fetch(url,{headers:{"user-agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36","accept":"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8","accept-language":"es-AR,es;q=0.9,en;q=0.8","referer":origin+"/","origin":origin}});if(!r.ok)throw new Error("SOURCE_HTTP_"+r.status);return await r.text()}
 async function authorized(req:Request){
  const cron=Deno.env.get("CRON_SECRET"),a=req.headers.get("authorization")||"";
@@ -83,7 +84,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
  const pdfjsLib=await import("npm:pdfjs-dist@5.4.149/legacy/build/pdf.mjs");
  (pdfjsLib as any).GlobalWorkerOptions.workerSrc=import.meta.resolve("npm:pdfjs-dist@5.4.149/legacy/build/pdf.worker.mjs");
  const task=(pdfjsLib as any).getDocument({data:bytes,useSystemFonts:true,disableFontFace:true,isEvalSupported:false,verbosity:0});
- const pdf=await task.promise;let saved=0;const reportLines:string[]=[];
+ const pdf=await task.promise;let saved=0;
  for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
   const page=await pdf.getPage(pageNo);const content=await page.getTextContent();
   const grouped=new Map<number,{x:number,text:string}[]>();
@@ -93,6 +94,11 @@ async function parseBahiaOrientatives(body:string,runId:string){
    const arr=grouped.get(y)||[];arr.push({x,text:item.str});grouped.set(y,arr);
   }
   const lines=[...grouped.entries()].sort((a,b)=>b[0]-a[0]).map(([y,items])=>({y,text:items.sort((a,b)=>a.x-b.x).map(x=>x.text).join(" ").replace(/\s+/g," ").trim()})).filter(x=>x.text);
+  const reportHeader=lines.slice(0,12).map(x=>x.text).join(" ");
+  const reportDateMatch=reportHeader.match(/(\\d{1,2}\\/\\d{1,2}\\/\\d{4})/);
+  const reportDate=reportDateMatch?dateFromText(reportDateMatch[1]):null;
+  if(!reportDate)throw new Error("BCP_ORIENTATIVES_REPORT_DATE_NOT_FOUND");
+  const reportCurrency=/\\b(?:USD|U\\$S|US\\$)\\b/i.test(reportHeader)?"USD":/\\bARS\\b|\\$/.test(reportHeader)?"ARS":null;
   let commodity="";
   const productMap:[RegExp,string][]=[
    [/^TRIGO\b/i,"TRIGO"],[/^CEBADA\b/i,"CEBADA"],[/^MA[IÍ]Z\b/i,"MAIZ"],[/^SOJA\b/i,"SOJA"],[/^GIRASOL\b/i,"GIRASOL"],[/^SORGO\b/i,"SORGO"]
@@ -123,10 +129,11 @@ async function parseBahiaOrientatives(body:string,runId:string){
     const future=/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|futuro)\b|\b\d{1,2}\/\d{1,2}\b/i.test(positionContext);
     const available=/\b(disp|disponible)\b/i.test(positionContext);
     const position=available?"DISPONIBLE":future?"FUTURO":"SIN_POSICION";
-    saved+=await save({source:"Bolsa de Cereales y Productos de Bahía Blanca - Precios Orientativos",source_reference:pdfUrl,market_date:pageDate(line+" "+lines.slice(0,8).map(x=>x.text).join(" ")),published_at:null,commodity_id:id,product_id:null,variety:null,position,market:"BAHIA_BLANCA",port:localityName,price_type:"PRECIO_ORIENTATIVO",price:value,currency:"USD",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:commodity,locality:localityName,position,raw_value:raw,raw_line:line,raw_detail:detail,range_high:raw.includes("-")?Number(raw.split("-")[1].replace(/\./g,"").replace(",",".")):null,delivery_terms:deliveryTerms.slice(0,80),report_pdf:pdfUrl,run_id:runId,secondary_source:false}});
+    const currency=/^(U\\s*\\$\\s*S|US\\$|USD)$/i.test(match[1].trim())?"USD":"ARS";
+    if(currency!==reportCurrency)continue;
+    saved+=await save({source:"Bolsa de Cereales y Productos de Bahía Blanca - Precios Orientativos",source_reference:pdfUrl,market_date:reportDate,published_at:null,commodity_id:id,product_id:null,variety:null,position,market:"BAHIA_BLANCA",port:localityName,price_type:"PRECIO_ORIENTATIVO",price:value,currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:commodity,locality:localityName,position,raw_value:raw,raw_line:line,raw_detail:detail,range_high:raw.includes("-")?Number(raw.split("-")[1].replace(/\./g,"").replace(",",".")):null,delivery_terms:deliveryTerms.slice(0,80),report_pdf:pdfUrl,run_id:runId,secondary_source:false}});
    }
   }
-  reportLines.push(...lines.map(x=>x.text));
  }
  if(saved===0)throw new Error("BCP_ORIENTATIVES_PDF_NO_VALID_QUOTES");
  return saved;
@@ -168,35 +175,10 @@ async function parseBuenosAires(body:string,runId:string){
  return saved;
 }
 const BCBA_CHAMBER="https://www.bolsadecereales.com/camara-arbitral";
-async function parseBuenosAiresChamber(body:string,runId:string){
- const d=parseHTML(body).document;if(!d)throw new Error("BCBA_CHAMBER_HTML_PARSE_ERROR");
- const text=norm(d.body?.textContent||"");const marketDate=pageDate(text);let saved=0;
- const configs=[
-  {market:"BUENOS_AIRES",port:"DARSENA",currency:"ARS"},
-  {market:"BUENOS_AIRES",port:"DARSENA",currency:"USD"},
-  {market:"BUENOS_AIRES",port:"QUEQUEN",currency:"ARS"},
-  {market:"BUENOS_AIRES",port:"QUEQUEN",currency:"USD"},
-  {market:"ROSARIO",port:"ROSARIO",currency:"ARS"},
-  {market:"BAHIA_BLANCA",port:"BAHIA BLANCA",currency:"ARS"},
-  {market:"BAHIA_BLANCA",port:"BAHIA BLANCA",currency:"USD"},
-  {market:"CORDOBA",port:"CORDOBA",currency:"ARS"}
- ];
- const tables=Array.from(d.querySelectorAll("table")).map(table=>Array.from(table.querySelectorAll("tr")).map(tr=>Array.from(tr.querySelectorAll("th,td")).map(x=>norm(x.textContent||""))).filter(row=>row.length));
- const quoteTables=tables.filter(rows=>rows.some(row=>row.some(x=>/^Actual$/i.test(x))&&row.some(x=>/^Anterior$/i.test(x))&&row.some(x=>/^Var$/i.test(x))));
- if(!quoteTables.length)throw new Error("BCBA_CHAMBER_TABLES_NOT_FOUND");
- for(let index=0;index<quoteTables.length;index++){
-  const config=configs[index];if(!config)continue;
-  for(const cells of quoteTables[index]){
-   const label=cells[0]||"";
-   if(!/^(Trigo(?: Art 12)?|Ma[ií]z|Soja|Girasol|Cebada(?: Forrajera)?|Sorgo|Man[ií] Industria)$/i.test(label))continue;
-   const value=num(cells[1]||"");if(value===null)continue;
-   const previous=num(cells[2]||"");
-   const id=await commodityId(commodityCode(label));
-   saved+=await save({source:"Bolsa de Cereales de Buenos Aires - Cámara Arbitral",source_reference:BCBA_CHAMBER,market_date:marketDate,published_at:null,commodity_id:id,product_id:null,variety:null,position:"SPOT",market:config.market,port:config.port,price_type:"PIZARRA_CAC",price:value,currency:config.currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:previous,variation:previous!==null?value-previous:null,payload:{product:label,market:config.market,port:config.port,raw_cells:cells,run_id:runId}});
-  }
- }
- if(saved===0)throw new Error("BCBA_CHAMBER_NO_VALID_QUOTES");
- return saved;
+async function parseBuenosAiresChamber(_body:string,_runId:string){
+ // No se asigna mercado, puerto ni moneda por el orden visual de las tablas.
+ // Hasta disponer de encabezados inequívocos y fixtures verificables, se omite esta fuente.
+ throw new Error("BCBA_CHAMBER_MAPPING_UNVERIFIED");
 }
 async function parseCordoba(body:string,runId:string){
  const htmlWithAlt=body.replace(/<img\b([^>]*?)\balt=(["'])(.*?)\2([^>]*)>/gi," $3 ");
@@ -283,6 +265,6 @@ function jsonResponse(req:Request,body:unknown,status=200){
  const headers=corsHeaders(req);headers.set("content-type","application/json");
  return new Response(JSON.stringify(body),{status,headers});
 }
-Deno.serve(async req=>{let runId:string|null=null;try{if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req)});if(req.method!=="POST")return jsonResponse(req,{error:"METHOD_NOT_ALLOWED"},405);if(!(await authorized(req)))return jsonResponse(req,{error:"AUTH_REQUIRED"},401);const {data:run,error:re}=await db.from("market_sync_runs").insert({source:SOURCE,status:"RUNNING"}).select("id").single();if(re)throw re;runId=run.id;const [local,fob,available]=await Promise.all([html(BCR_LOCAL),html(BCR_FOB),html(BCR_AVAILABLE)]),[a,b,c]=await Promise.all([parseLocal(local,runId),parseFob(fob,runId),parseAvailable(available,runId)]);const sourceWarnings:string[]=[];const safeSource=async(label:string,task:()=>Promise<number>)=>{try{const count=await task();if(count===0)sourceWarnings.push(label+":NO_QUOTES_PARSED");return count}catch(error){sourceWarnings.push(label+":"+(error instanceof Error?error.message:"SOURCE_ERROR"));return 0}};const [bahia,orient,bsas,bsasChamber,cordoba]=await Promise.all([safeSource("BCP_FAS_FOB",async()=>parseBahiaBlanca(await html(BCP_FAS_FOB),runId,false)),safeSource("BCP_ORIENTATIVOS",async()=>parseBahiaOrientatives(await html(BCP_ORIENTATIVOS),runId)),safeSource("BCBA_OFICIAL",async()=>parseBuenosAires(await html(BCBA_QUOTES),runId)),safeSource("BCBA_CAMARA_ARBITRAL",async()=>parseBuenosAiresChamber(await html(BCBA_CHAMBER),runId)),safeSource("BCCBA",async()=>parseCordoba(await html(BCCBA_HOME),runId))]);const chicago=await syncChicago(runId),total=a+b+c+bahia+orient+bsas+bsasChamber+cordoba+chicago.saved;if(total===0){await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:"NO_DATA",records_seen:0,records_saved:0}).eq("id",runId);return jsonResponse(req,{ok:true,source:SOURCE,run_id:runId,records_saved:0,no_data:true})}const warnings=[...sourceWarnings,...chicago.errors];const syncStatus=warnings.length?"PARTIAL":"SUCCESS";await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:syncStatus,records_seen:total,records_saved:total,error_message:warnings.length?warnings.join("; ").slice(0,1000):null}).eq("id",runId);
+Deno.serve(async req=>{let runId:string|null=null;try{if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req)});if(req.method!=="POST")return jsonResponse(req,{error:"METHOD_NOT_ALLOWED"},405);if(!(await authorized(req)))return jsonResponse(req,{error:"AUTH_REQUIRED"},401);const {data:run,error:re}=await db.from("market_sync_runs").insert({source:SOURCE,status:"RUNNING"}).select("id").single();if(re)throw re;runId=run.id;const [local,fob,available]=await Promise.all([html(BCR_LOCAL),html(BCR_FOB),html(BCR_AVAILABLE)]),[a,b,c]=await Promise.all([parseLocal(local,runId),parseFob(fob,runId),parseAvailable(available,runId)]);const sourceWarnings:string[]=[];const safeSource=async(label:string,task:()=>Promise<number>)=>{try{const count=await task();if(count===0)sourceWarnings.push(label+":NO_QUOTES_PARSED");return count}catch(error){sourceWarnings.push(label+":"+(error instanceof Error?error.message:"SOURCE_ERROR"));return 0}};const [bahia,orient,bsas,bsasChamber,cordoba]=await Promise.all([safeSource("BCP_FAS_FOB",async()=>parseBahiaBlanca(await html(BCP_FAS_FOB),runId,false)),safeSource("BCP_ORIENTATIVOS",async()=>parseBahiaOrientatives(await html(BCP_ORIENTATIVOS),runId)),safeSource("BCBA_OFICIAL",async()=>parseBuenosAires(await html(BCBA_QUOTES),runId)),safeSource("BCBA_CAMARA_ARBITRAL",async()=>parseBuenosAiresChamber(await html(BCBA_CHAMBER),runId)),safeSource("BCCBA",async()=>parseCordoba(await html(BCCBA_HOME),runId))]);const chicago=await syncChicago(runId),total=a+b+c+bahia+orient+bsas+bsasChamber+cordoba+chicago.saved;if(total===0){await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:"NO_DATA",records_seen:0,records_saved:0}).eq("id",runId);return jsonResponse(req,{ok:true,source:SOURCE,run_id:runId,records_saved:0,no_data:true})}const warnings=[...sourceWarnings,...chicago.errors];const syncStatus=warnings.length?"PARTIAL":"SUCCESS";await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:syncStatus,records_seen:recordsSeen,records_saved:total,error_message:warnings.length?warnings.join("; ").slice(0,1000):null}).eq("id",runId);
     const { error: refreshError } = await db.rpc("refresh_market_public_summary_data");
     if (refreshError) throw refreshError;return jsonResponse(req,{ok:true,source:SOURCE,run_id:runId,status:syncStatus,records_saved:total,chicago_records_saved:chicago.saved,bahia_blanca_records_saved:bahia+orient,buenos_aires_records_saved:bsas+bsasChamber,cordoba_records_saved:cordoba,chicago_warnings:chicago.errors,source_warnings:sourceWarnings})}catch(e){const msg=e instanceof Error?e.message:"MARKET_SYNC_ERROR";if(runId)await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:"ERROR",error_code:msg.slice(0,80),error_message:msg}).eq("id",runId);return jsonResponse(req,{ok:false,error:msg,run_id:runId},502)}});
