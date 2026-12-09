@@ -1,5 +1,5 @@
 import { parseHTML } from "npm:linkedom@0.18.12";
-import { currencyFromOrientativeMarker, extractOrientativeCurrencyMatches, parseOrientativeReportHeader } from "./parsing.ts";
+import { currencyFromOrientativeMarker, extractOrientativeCurrencyMatches, parseOrientativeReportHeader, parseStrictDayFirstDate } from "./parsing.ts";
 import DOMMatrixPolyfill from "npm:@thednp/dommatrix@2.0.12";
 (globalThis as any).DOMMatrix=DOMMatrixPolyfill;
 (globalThis as any).process=undefined;
@@ -10,7 +10,7 @@ const URL=Deno.env.get("SUPABASE_URL")!,ANON=Deno.env.get("SUPABASE_ANON_KEY")!,
 const BCR_LOCAL="https://www.bcr.com.ar/es/mercados/mercado-de-granos/cotizaciones/cotizaciones-locales-0",BCR_FOB="https://www.bcr.com.ar/es/mercados/mercado-de-granos/cotizaciones/cotizaciones-locales-1",BCR_AVAILABLE="https://www.bcr.com.ar/es/mercados/mercado-de-granos/cotizaciones/cotizaciones-locales-2",SOURCE="BCR/CAC";
 const norm=(s:string)=>s.replace(/\s+/g," ").trim();
 function num(s:string){const r=norm(s).replace(/[$u\$s\/tn]/gi,"").trim();if(!r||/^(S\/C|—|-)$/.test(r))return null;const m=r.match(/-?\d[\d.]*,?\d*/);if(!m)return null;const t=m[0],n=t.includes(",")?Number(t.replace(/\./g,"").replace(",",".")):Number(t.replace(/,/g,""));return Number.isFinite(n)?n:null}
-function dateFromText(s:string){const m=norm(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):null}
+function dateFromText(s:string){const m=norm(s).match(/(\d{1,2}\/\d{1,2}\/\d{4})/);return m?parseStrictDayFirstDate(m[1]):null}
 function code(s:string){return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase()}
 async function commodityId(name:string){const {data}=await db.from("commodities").select("id").eq("codigo",code(name)).maybeSingle();return data?.id??null}
 let recordsSeen=0;
@@ -54,7 +54,7 @@ async function parseAvailable(body:string,runId:string){
 
 const BCP_FAS_FOB="https://bcp.org.ar/cotizaciones/precios-fas-matba-fob.asp",BCP_ORIENTATIVOS="https://www.bcp.org.ar/precios_orientativos.asp",BCBA_QUOTES="https://www.bolsadecereales.com/precios-oficiales",BCCBA_HOME="https://bccba.org.ar/";
 function commodityCode(label:string){const n=code(label);if(n.includes("ACEITE")&&n.includes("GIRASOL"))return "ACEITE_GIRASOL";if(n.includes("ACEITE")&&n.includes("SOJA"))return "ACEITE_SOJA";if(n.includes("PELLET"))return "PELLETS_SOJA";if(n.includes("HARINA"))return "HARINA_SOJA";if(n.includes("EXPeller".toUpperCase()))return "EXPELLER_SOJA";if(n.includes("MANI"))return "MANI";if(n.includes("CEBADA"))return "CEBADA";if(n.includes("GIRASOL"))return "GIRASOL";if(n.includes("SOJA"))return "SOJA";if(n.includes("MAIZ"))return "MAIZ";if(n.includes("TRIGO"))return "TRIGO";if(n.includes("SORGO"))return "SORGO";return n.replace(/[^A-Z0-9]+/g,"_");}
-function pageDate(text:string){const matches=[...text.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)];const m=matches[0];if(!m)throw new Error("SOURCE_MARKET_DATE_NOT_FOUND");return m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0")}
+function pageDate(text:string){const matches=[...text.matchAll(/(\d{1,2}\/\d{1,2}\/\d{4})/g)];for(const match of matches){const parsed=parseStrictDayFirstDate(match[1]);if(parsed)return parsed}throw new Error("SOURCE_MARKET_DATE_NOT_FOUND_OR_INVALID")}
 async function parseBahiaBlanca(body:string,runId:string,orientative=false){
  const d=parseHTML(body).document;if(!d)throw new Error("BCP_HTML_PARSE_ERROR");
  const cellText=(cell:any)=>norm((cell.textContent||"")+" "+Array.from(cell.querySelectorAll("img[alt]")).map((img:any)=>img.getAttribute("alt")||"").join(" "));
