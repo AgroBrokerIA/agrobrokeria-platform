@@ -98,7 +98,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
   const reportDateMatch=reportHeader.match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
   const reportDate=reportDateMatch?dateFromText(reportDateMatch[1]):null;
   if(!reportDate)throw new Error("BCP_ORIENTATIVES_REPORT_DATE_NOT_FOUND");
-  const reportCurrency=/(USD|U\\$S|US\\$)/i.test(reportHeader)?"USD":/(ARS|\\$)/i.test(reportHeader)?"ARS":null;
+  const reportCurrency=/(USD|U[$]S|US[$])/i.test(reportHeader)?"USD":/(ARS|[$])/i.test(reportHeader)?"ARS":null;
   let commodity="";
   const productMap:[RegExp,string][]=[
    [/^TRIGO\b/i,"TRIGO"],[/^CEBADA\b/i,"CEBADA"],[/^MA[IÍ]Z\b/i,"MAIZ"],[/^SOJA\b/i,"SOJA"],[/^GIRASOL\b/i,"GIRASOL"],[/^SORGO\b/i,"SORGO"]
@@ -114,12 +114,12 @@ async function parseBahiaOrientatives(body:string,runId:string){
    let detail=locality[2]||"";
    if(!detail&&lines[idx+1]&&!/^(Bah[ií]a Blanca|Necochea|Tres Arroyos|Pig[uü][eé]|Tandil|San Cayetano|Daireaux|Dorrego|Gral\.?\s*Pico)/i.test(lines[idx+1].text))detail=lines[idx+1].text;
    if(!detail||/^[-–—]+$/.test(detail))continue;
-   const currencyMatches=[...detail.matchAll(/(U\\s*\\$\\s*S|US\\$|USD|\\$)\\s*(\\d{2,6}(?:[.,]\\d{1,2})?(?:\\s*-\\s*\\d{2,6}(?:[.,]\\d{1,2})?)?)/gi)];
+   const currencyMatches=[...detail.matchAll(/(U\s*[$]\s*S|US[$]|USD|[$])\s*(\d{2,6}(?:[.,]\d{1,2})?(?:\s*-\s*\d{2,6}(?:[.,]\d{1,2})?)?)/gi)];
    if(!currencyMatches.length)continue;
    const id=await commodityId(commodity);
    let previousMatchEnd=0;
    for(let q=0;q<currencyMatches.length;q++){
-    const match=currencyMatches[q],raw=match[1].replace(/\s/g,"");const first=raw.split("-")[0].replace(/\./g,"").replace(",",".");const value=Number(first);
+    const match=currencyMatches[q],raw=match[2].replace(/\s/g,"");const first=raw.split("-")[0].replace(/\./g,"").replace(",",".");const value=Number(first);
     const segmentBefore=detail.slice(previousMatchEnd,match.index!).trim();
     const nextStart=q+1<currencyMatches.length?currencyMatches[q+1].index!:detail.length;
     const deliveryTerms=detail.slice(match.index!+match[0].length,nextStart).trim();
@@ -129,7 +129,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
     const future=/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|futuro)\b|\b\d{1,2}\/\d{1,2}\b/i.test(positionContext);
     const available=/\b(disp|disponible)\b/i.test(positionContext);
     const position=available?"DISPONIBLE":future?"FUTURO":"SIN_POSICION";
-    const currency=/^(U\s*\$\s*S|US\$|USD)$/i.test(match[1].trim())?"USD":"ARS";
+    const currency=/^(U\s*[$]\s*S|US[$]|USD)$/i.test(match[1].trim())?"USD":"ARS";
     if(currency!==reportCurrency)continue;
     saved+=await save({source:"Bolsa de Cereales y Productos de Bahía Blanca - Precios Orientativos",source_reference:pdfUrl,market_date:reportDate,published_at:null,commodity_id:id,product_id:null,variety:null,position,market:"BAHIA_BLANCA",port:localityName,price_type:"PRECIO_ORIENTATIVO",price:value,currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:commodity,locality:localityName,position,raw_value:raw,raw_line:line,raw_detail:detail,range_high:raw.includes("-")?Number(raw.split("-")[1].replace(/\./g,"").replace(",",".")):null,delivery_terms:deliveryTerms.slice(0,80),report_pdf:pdfUrl,run_id:runId,secondary_source:false}});
    }
