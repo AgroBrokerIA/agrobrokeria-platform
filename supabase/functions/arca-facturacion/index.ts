@@ -25,7 +25,7 @@ function envPem(pemName:string,base64Name:string){
  if(pem)return pem;
  const b64=Deno.env.get(base64Name)||"";
  if(!b64)return "";
- try{return new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\\s/g,"")),c=>c.charCodeAt(0)))}catch{return ""}
+ try{return new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g,"")),c=>c.charCodeAt(0)))}catch{return ""}
 }
 const GLOBAL_ARCA_CUIT=envText("ARCA_CUIT");
 const GLOBAL_CERT=envPem("ARCA_CERT_PEM","ARCA_CERTIFICATE_BASE64");
@@ -56,7 +56,7 @@ async function getToken(cfg:{environment:string,cert:string,key:string,cuit?:str
  const pending=tokenInflight.get(key);
  if(pending)return pending;
  const p=(async()=>{
-  const cuit=String(cfg.cuit||"").replace(/\\D/g,"");
+  const cuit=String(cfg.cuit||"").replace(/\D/g,"");
   if(cuit.length!==11)throw new Error("ARCA_CUIT_INVALID");
   const ambiente=cfg.environment==="production"?"PRODUCCION":"HOMOLOGACION";
   const servicio="wsfe";
