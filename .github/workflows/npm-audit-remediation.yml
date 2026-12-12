@@ -1,0 +1,44 @@
+name: One-time npm audit remediation
+
+on:
+  push:
+    branches:
+      - security/npm-audit-remediation
+    paths:
+      - ".github/workflows/npm-audit-remediation.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  update-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+        working-directory: apps/web
+      - name: Apply non-breaking security updates
+        run: npm audit fix
+        working-directory: apps/web
+      - name: Verify high and critical advisories are resolved
+        run: npm audit --audit-level=high
+        working-directory: apps/web
+      - name: Commit updated lockfile
+        run: |
+          if ! git diff --quiet -- apps/web/package-lock.json apps/web/package.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add apps/web/package-lock.json apps/web/package.json
+            git commit -m "fix(security): update vulnerable npm dependencies"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "No dependency changes were required."
+          fi
