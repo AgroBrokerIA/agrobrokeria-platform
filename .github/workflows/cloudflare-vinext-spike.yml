@@ -35,12 +35,14 @@ jobs:
           import handler from "vinext/server/fetch-handler";
 
           type WorkerEnv = { CRON_SECRET: string } & Record<string, unknown>;
+          type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void; passThroughOnException(): void };
+          type ScheduledControllerLike = { cron: string; scheduledTime: number };
 
           export default {
-            fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext) {
-              return handler.fetch(request, env as never, ctx);
+            fetch(request: Request, env: WorkerEnv, ctx: WorkerExecutionContext) {
+              return handler.fetch(request, env as never, ctx as never);
             },
-            async scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
+            async scheduled(controller: ScheduledControllerLike, env: WorkerEnv, ctx: WorkerExecutionContext) {
               const routes: Record<string, string> = {
                 "0 12 * * 1-5": "/api/cron/market-data",
                 "30 12 * * 1-5": "/api/cron/verificaciones",
@@ -51,7 +53,7 @@ jobs:
               const request = new Request(`https://internal.invalid${path}`, {
                 headers: { authorization: `Bearer ${env.CRON_SECRET}` },
               });
-              const response = await handler.fetch(request, env as never, ctx);
+              const response = await handler.fetch(request, env as never, ctx as never);
               if (!response.ok) throw new Error(`Scheduled route ${path} failed with HTTP ${response.status}`);
             },
           };
