@@ -5,7 +5,7 @@ import Link from "next/link";
 import {supabase} from "@/lib/supabase/client";
 
 type Opportunity={id:string;publicacion_id:string;empresa_id:string;indice_compatibilidad:number;estado:string;creada_en:string;distancia_km:number|null;contactPublicationId?:string;detalles?:Record<string,unknown>|null;publicacion?:Publication};
-type Publication={id:string;empresa_id:string|null;intermediario_empresa_id?:string|null;publicador_profile_id?:string|null;creada_en?:string|null;tipo:string;cantidad_tn:number;precio_tn:number|null;moneda_id:number;provincia?:string|null;localidad?:string|null;puerto?:string|null;incoterms?:{codigo?:string|null}|null;productos?:{nombre?:string|null}|null;paises?:{nombre?:string|null;codigo_iso?:string|null}|null;empresas?:{razon_social?:string|null;empresa_company_id?:string|null;intermediario_company_id?:string|null;intermediario_empresa_id?:string|null;tipo_empresa?:string|null;verificada?:boolean|null;reputacion_score?:number|null;operaciones_realizadas?:number|null;toneladas_operadas?:number|null;representado_razon_social?:string|null;representado_cuit?:string|null;representado_sisa_categoria?:string|null;intermediario_razon_social?:string|null;intermediario_cuit?:string|null;publicador_nombre?:string|null;publicador_tipo_usuario?:string|null;publicador_company_id?:string|null}|null};
+type Publication={id:string;empresa_id:string|null;intermediario_empresa_id?:string|null;publicador_profile_id?:string|null;creada_en?:string|null;tipo:string;cantidad_tn:number;precio_tn:number|null;moneda_id:number;provincia?:string|null;localidad?:string|null;puerto?:string|null;incoterms?:{id?:number|null;codigo?:string|null}|null;productos?:{nombre?:string|null}|null;paises?:{nombre?:string|null;codigo_iso?:string|null}|null;empresas?:{razon_social?:string|null;empresa_company_id?:string|null;intermediario_company_id?:string|null;intermediario_empresa_id?:string|null;tipo_empresa?:string|null;verificada?:boolean|null;reputacion_score?:number|null;operaciones_realizadas?:number|null;toneladas_operadas?:number|null;representado_razon_social?:string|null;representado_cuit?:string|null;representado_sisa_categoria?:string|null;intermediario_razon_social?:string|null;intermediario_cuit?:string|null;publicador_nombre?:string|null;publicador_tipo_usuario?:string|null;publicador_company_id?:string|null}|null};
 
 const flag=(iso?:string|null)=>iso&&iso.length===2?iso.toUpperCase().split("").map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join(""):"🌎";
 const roleColor=(type?:string|null)=>({ACOPIO:"#15803D",COOPERATIVA:"#15803D",BROKER:"#2563EB",CORREDOR:"#2563EB",INTERMEDIARIO:"#EA580C",PRODUCTOR:"#CA8A04",COMPRADOR:"#CA8A04",EXPORTADOR:"#7C3AED",INDUSTRIA:"#7C3AED",MOLINO:"#7C3AED",LABORATORIO:"#475569",LOGISTICA:"#475569"} as Record<string,string>)[String(type||"").toUpperCase()]||"#475569";
@@ -19,16 +19,18 @@ export default function OportunidadesPage(){
   let active=true;
   const load=async()=>{setLoading(true);setError("");try{
   const{data:u}=await supabase.auth.getUser(); if(!u.user){setItems([]);return}
-  const[{data:ms,error:me},{data:allProducts,error:productError},{data:allCountries,error:countryError},{data:ownIds,error:ownError}]=await Promise.all([
+  const[{data:ms,error:me},{data:allProducts,error:productError},{data:allCountries,error:countryError},{data:allIncoterms,error:incotermError},{data:ownIds,error:ownError}]=await Promise.all([
    supabase.from("monedas").select("id,codigo"),
    supabase.from("productos").select("id,nombre").eq("activo",true).order("nombre"),
    supabase.from("paises").select("id,nombre,codigo_iso").eq("activo",true).order("nombre"),
+   supabase.from("incoterms").select("id,codigo"),
    supabase.rpc("publicaciones_propias_ids")
   ]);
-  if(me)throw me;if(productError)throw productError;if(countryError)throw countryError;if(ownError)throw ownError;
+  if(me)throw me;if(productError)throw productError;if(countryError)throw countryError;if(incotermError)throw incotermError;if(ownError)throw ownError;
   setMonedas(Object.fromEntries((ms||[]).map((m:any)=>[m.id,m.codigo])));
   setCatalogProducts((allProducts||[]).map((x:any)=>String(x.nombre)));
   setCatalogCountries((allCountries||[]).map((x:any)=>String(x.nombre)));
+  const incotermCodes=new Map<number,string>((allIncoterms||[]).map((x:any)=>[Number(x.id),String(x.codigo||"").toUpperCase()]));
   const ownPublicationIds=new Set<string>((ownIds||[]).map((id:any)=>String(id)));
   const{data:ps,error:pe}=await supabase.rpc("listar_publicaciones_activas_oportunidades");
   if(pe)throw pe;
@@ -45,7 +47,7 @@ export default function OportunidadesPage(){
    if(mapError)throw mapError;
    if(!companyMap?.empresa_id){if(active)setItems([]);return}
    const [{data:interests,error:interestError},{data:company,error:companyError}]=await Promise.all([
-    supabase.from("intereses_comerciales").select("id,producto_id,tipo_operacion,cantidad_minima,cantidad_maxima,precio_objetivo,moneda_id,provincia,localidad,puerto,prioridad").eq("empresa_id",companyMap.empresa_id).eq("activo",true),
+    supabase.from("intereses_comerciales").select("id,producto_id,tipo_operacion,cantidad_minima,cantidad_maxima,precio_objetivo,moneda_id,provincia,localidad,puerto,incoterm_id,prioridad").eq("empresa_id",companyMap.empresa_id).eq("activo",true),
     supabase.from("empresas").select("razon_social").eq("id",companyMap.empresa_id).maybeSingle()
    ]);
    if(interestError)throw interestError;if(companyError)throw companyError;
@@ -60,6 +62,8 @@ export default function OportunidadesPage(){
      if(interestIsBuy?!isSell(publication.tipo):!isBuy(publication.tipo))continue;
      if(norm(publication.productos?.nombre)!==norm(productName))continue;
      if(interest.moneda_id&&publication.moneda_id&&Number(interest.moneda_id)!==publication.moneda_id)continue;
+     const preferredIncoterm=interest.incoterm_id==null?null:incotermCodes.get(Number(interest.incoterm_id));
+     if(preferredIncoterm&&String(publication.incoterms?.codigo||"").toUpperCase()!==preferredIncoterm)continue;
      const quantity=Number(publication.cantidad_tn||0);
      if(quantity<=0)continue;
      if(interest.cantidad_minima!=null&&quantity<Number(interest.cantidad_minima))continue;
@@ -74,7 +78,9 @@ export default function OportunidadesPage(){
      const publicationLocation=norm([publication.provincia,publication.localidad,publication.puerto].filter(Boolean).join(" "));
      const locationScore=!preferredLocation?70:!!publicationLocation&&(publicationLocation.includes(preferredLocation)||preferredLocation.includes(publicationLocation))?100:50;
      const quantityScore=interest.cantidad_minima!=null||interest.cantidad_maxima!=null?100:70;
-     const score=Math.round(40+quantityScore*.25+priceScore*.20+locationScore*.15);
+     const baseScore=40+quantityScore*.25+priceScore*.20+locationScore*.15;
+     const priorityAdjustment=(Number(interest.prioridad??5)-5);
+     const score=Math.round(Math.max(0,Math.min(100,baseScore+priorityAdjustment)));
      const purchaseCompany=interestIsBuy?(company?.razon_social||"Mi empresa"):(publication.empresas?.representado_razon_social||publication.empresas?.razon_social||"Empresa compradora");
      const saleCompany=interestIsBuy?(publication.empresas?.representado_razon_social||publication.empresas?.razon_social||"Empresa vendedora"):(company?.razon_social||"Mi empresa");
      const buyId=interestIsBuy?"":publication.id;
@@ -122,7 +128,7 @@ export default function OportunidadesPage(){
    if(activeMapError)throw activeMapError;
    if(activeMap?.empresa_id){
     const [{data:activeInterests,error:activeInterestError},{data:activeCompany,error:activeCompanyError}]=await Promise.all([
-     supabase.from("intereses_comerciales").select("id,producto_id,tipo_operacion,cantidad_minima,cantidad_maxima,precio_objetivo,moneda_id,provincia,localidad,puerto,prioridad").eq("empresa_id",activeMap.empresa_id).eq("activo",true),
+     supabase.from("intereses_comerciales").select("id,producto_id,tipo_operacion,cantidad_minima,cantidad_maxima,precio_objetivo,moneda_id,provincia,localidad,puerto,incoterm_id,prioridad").eq("empresa_id",activeMap.empresa_id).eq("activo",true),
      supabase.from("empresas").select("razon_social").eq("id",activeMap.empresa_id).maybeSingle()
     ]);
     if(activeInterestError)throw activeInterestError;if(activeCompanyError)throw activeCompanyError;
@@ -135,6 +141,8 @@ export default function OportunidadesPage(){
       if(wantsBuy?!isSell(publication.tipo):!isBuy(publication.tipo))continue;
       if(norm(publication.productos?.nombre)!==norm(productName))continue;
       if(interest.moneda_id&&publication.moneda_id&&Number(interest.moneda_id)!==publication.moneda_id)continue;
+     const preferredIncoterm=interest.incoterm_id==null?null:incotermCodes.get(Number(interest.incoterm_id));
+     if(preferredIncoterm&&String(publication.incoterms?.codigo||"").toUpperCase()!==preferredIncoterm)continue;
       const quantity=Number(publication.cantidad_tn||0);if(quantity<=0)continue;
       if(interest.cantidad_minima!=null&&quantity<Number(interest.cantidad_minima))continue;
       if(interest.cantidad_maxima!=null&&quantity>Number(interest.cantidad_maxima))continue;
@@ -146,7 +154,9 @@ export default function OportunidadesPage(){
       const publicationLocation=norm([publication.provincia,publication.localidad,publication.puerto].filter(Boolean).join(" "));
       const locationScore=!preferredLocation?70:!!publicationLocation&&(publicationLocation.includes(preferredLocation)||preferredLocation.includes(publicationLocation))?100:50;
       const quantityScore=interest.cantidad_minima!=null||interest.cantidad_maxima!=null?100:70;
-      const score=Math.round(40+quantityScore*.25+priceScore*.20+locationScore*.15);
+      const baseScore=40+quantityScore*.25+priceScore*.20+locationScore*.15;
+     const priorityAdjustment=(Number(interest.prioridad??5)-5);
+     const score=Math.round(Math.max(0,Math.min(100,baseScore+priorityAdjustment)));
       // Solo vinculamos el interés a una publicación propia cuando el motor ya
       // confirmó esa misma pareja; así evitamos habilitar propuestas sobre pares no validados.
       const confirmedPair=ownPublications.find(own=>{
