@@ -66,10 +66,10 @@ export default function InteresesComercialesPage(){
   try{
    const {error:rpcError}=await supabase.rpc("guardar_interes_comercial",{
     p_company_id:companyId,p_producto_id:Number(draft.producto_id),p_tipo_operacion:draft.tipo_operacion,
-    p_cantidad_minima:min,p_cantidad_maxima:max,p_precio_objetivo:price,
-    p_moneda_id:draft.moneda_id?Number(draft.moneda_id):null,
-    p_provincia:draft.provincia||null,p_localidad:draft.localidad||null,p_puerto:draft.puerto||null,
-    p_incoterm_id:draft.incoterm_id?Number(draft.incoterm_id):null,p_prioridad:priority
+    p_cantidad_minima:min??undefined,p_cantidad_maxima:max??undefined,p_precio_objetivo:price??undefined,
+    p_moneda_id:draft.moneda_id?Number(draft.moneda_id):undefined,
+    p_provincia:draft.provincia||undefined,p_localidad:draft.localidad||undefined,p_puerto:draft.puerto||undefined,
+    p_incoterm_id:draft.incoterm_id?Number(draft.incoterm_id):undefined,p_prioridad:priority
    });
    if(rpcError)throw rpcError;
    setNotice("Interés comercial guardado. El motor de compatibilidad podrá considerarlo en sus próximos cálculos.");
