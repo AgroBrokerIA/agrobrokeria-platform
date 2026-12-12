@@ -149,14 +149,23 @@ jobs:
           cat worker/index.ts
           echo "=== vite.config.ts ==="
           cat vite.config.ts
-      - name: Build vinext application
+      - name: Build vinext application with explicit public build variables
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-placeholder
         run: npm run build:vinext
       - name: Typecheck application and custom Worker separately
         run: |
           npm run typecheck
           npm run typecheck:worker
           npm run lint
-      - name: Smoke test built Worker preview
+      - name: Smoke test built Worker preview and protected cron routes
+        env:
+          CRON_SECRET: ci-only-cron-secret
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-placeholder
+          SUPABASE_SECRET_KEY: ci-only-service-placeholder
+          ARCA_ENVIRONMENT: HOMOLOGACION
         run: |
           npm run start:vinext -- --host 127.0.0.1 --port 4173 > /tmp/vinext-preview.log 2>&1 &
           server_pid=$!
@@ -164,6 +173,15 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl --silent --show-error --fail http://127.0.0.1:4173/login -o /tmp/vinext-login.html; then
               echo "GET /login returned HTTP 200"
+              for path in /api/cron/market-data /api/cron/verificaciones; do
+                status=$(curl --silent --output /tmp/cron-response.json --write-out "%{http_code}" "http://127.0.0.1:4173${path}")
+                if [ "$status" != "401" ]; then
+                  echo "Expected protected route ${path} to return HTTP 401 without Authorization; received ${status}"
+                  cat /tmp/cron-response.json
+                  exit 1
+                fi
+                echo "${path} rejects unauthenticated requests (HTTP 401)"
+              done
               exit 0
             fi
             sleep 2
@@ -175,4 +193,7 @@ jobs:
       - name: Validate Cloudflare preview command without uploading
         run: npm run deploy:vinext -- --preview --dry-run
       - name: Verify legacy Next.js build remains available
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-placeholder
         run: npm run build
