@@ -1,6 +1,7 @@
 "use client";
 
-import {useCallback,useEffect,useState} from "react";\nimport type {CSSProperties} from "react";
+import {useCallback,useEffect,useState} from "react";
+import type {CSSProperties} from "react";
 import Link from "next/link";
 import {supabase} from "@/lib/supabase/client";
 
@@ -105,4 +106,4 @@ export default function InteresesComercialesPage(){
  </main>;
 }
 const fieldStyle:CSSProperties={display:"block",width:"100%",marginTop:6,padding:"10px 12px",border:"1px solid #cbd5e1",borderRadius:8,background:"white",color:"#0f172a"};
-const cellStyle:React.CSSProperties={padding:10,borderBottom:"1px solid #e2e8f0",whiteSpace:"nowrap"};
+const cellStyle:CSSProperties={padding:10,borderBottom:"1px solid #e2e8f0",whiteSpace:"nowrap"};
