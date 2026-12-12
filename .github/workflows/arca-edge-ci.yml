@@ -1,0 +1,26 @@
+name: ARCA Edge Function checks
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/arca-facturacion/**"
+      - ".github/workflows/arca-edge-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/arca-facturacion/**"
+      - ".github/workflows/arca-edge-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  wsfe-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Typecheck WSFE Edge Function
+        run: deno check supabase/functions/arca-facturacion/index.ts
