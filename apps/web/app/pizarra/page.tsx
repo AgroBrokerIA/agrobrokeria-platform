@@ -23,8 +23,10 @@ export default function PizarraPage(){
  const[quotes,setQuotes]=useState<Quote[]>([]),[codes,setCodes]=useState<Record<string,string>>({}),[productNames,setProductNames]=useState<Record<string,string>>({}),[productCategories,setProductCategories]=useState<Record<string,string>>({}),[loading,setLoading]=useState(true),[syncing,setSyncing]=useState(false),[error,setError]=useState(""),[syncMsg,setSyncMsg]=useState(""),[boardTab,setBoardTab]=useState("Granos"),[range,setRange]=useState("1D"),[compare,setCompare]=useState("SOJA"),[detail,setDetail]=useState<Quote|null>(null),[market,setMarket]=useState("ROSARIO"),[productFilter,setProductFilter]=useState("ALL"),[priceType,setPriceType]=useState("ALL");
  async function load(marketValue=market){
   setLoading(true);setError("");
+  const marketOption=MARKET_OPTIONS.find(x=>x.value===marketValue)||MARKET_OPTIONS[0];
+  const marketAliases=Array.from(new Set([marketValue,...marketOption.aliases]));
   const[q,c,catalog]=await Promise.all([
-   supabase.from("market_quotes").select("id,price,currency,unit,price_type,market_date,obtained_at,variation,previous_value,position,freshness,commodity_id,product_id,market,port,payload").eq("market",marketValue).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(300),
+   supabase.from("market_quotes").select("id,price,currency,unit,price_type,market_date,obtained_at,variation,previous_value,position,freshness,commodity_id,product_id,market,port,payload").in("market",marketAliases).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(300),
    supabase.from("commodities").select("id,codigo"),
    supabase.from("productos").select("id,codigo,nombre,categoria").eq("activo",true)
   ]);
