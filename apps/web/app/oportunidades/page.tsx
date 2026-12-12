@@ -147,13 +147,45 @@ export default function OportunidadesPage(){
       const locationScore=!preferredLocation?70:!!publicationLocation&&(publicationLocation.includes(preferredLocation)||preferredLocation.includes(publicationLocation))?100:50;
       const quantityScore=interest.cantidad_minima!=null||interest.cantidad_maxima!=null?100:70;
       const score=Math.round(40+quantityScore*.25+priceScore*.20+locationScore*.15);
-      const buy= wantsBuy?null:publication, sell=wantsBuy?publication:null;
-      matches.push({id:"interest:"+interest.id+":"+publication.id,publicacion_id:publication.id,contactPublicationId:publication.id,empresa_id:publication.empresa_id||"",indice_compatibilidad:Math.max(0,Math.min(100,score)),estado:"ACTIVA",creada_en:publication.creada_en||"",distancia_km:null,detalles:{compra_id:buy?.id||"",venta_id:sell?.id||"",publicacion_propia_id:null,preferencia_id:interest.id,interest_operation:interest.tipo_operacion,preference_only:true,cantidad_lote_venta:quantity,compra_empresa:wantsBuy?(activeCompany?.razon_social||"Mi empresa"):(publication.empresas?.representado_razon_social||publication.empresas?.razon_social||"Empresa compradora"),venta_empresa:wantsBuy?(publication.empresas?.representado_razon_social||publication.empresas?.razon_social||"Empresa vendedora"):(activeCompany?.razon_social||"Mi empresa"),producto:productName,precio_compra:wantsBuy?target:publishedPrice,precio_venta:wantsBuy?publishedPrice:target,explicacion:"Coincidencia calculada contra un interés comercial registrado; todavía no existe una publicación propia para formalizar la propuesta."},publicacion:publication});
+      // Solo vinculamos el interés a una publicación propia cuando el motor ya
+      // confirmó esa misma pareja; así evitamos habilitar propuestas sobre pares no validados.
+      const confirmedPair=ownPublications.find(own=>{
+       if(wantsBuy?!isBuy(own.tipo):!isSell(own.tipo))return false;
+       if(norm(own.productos?.nombre)!==norm(productName))return false;
+       if(own.moneda_id&&publication.moneda_id&&own.moneda_id!==publication.moneda_id)return false;
+       const buyId=wantsBuy?own.id:publication.id;
+       const sellId=wantsBuy?publication.id:own.id;
+       return matches.some(match=>String(match.detalles?.compra_id||"")===buyId&&String(match.detalles?.venta_id||"")===sellId);
+      });
+      const buyId=confirmedPair?(wantsBuy?confirmedPair.id:publication.id):(wantsBuy?"":publication.id);
+      const sellId=confirmedPair?(wantsBuy?publication.id:confirmedPair.id):(wantsBuy?publication.id:"");
+      const pairId=buyId&&sellId?[buyId,sellId].sort().join(":"):"interest:"+interest.id+":"+publication.id;
+      matches.push({id:pairId,publicacion_id:publication.id,contactPublicationId:publication.id,empresa_id:publication.empresa_id||"",indice_compatibilidad:Math.max(0,Math.min(100,score)),estado:"ACTIVA",creada_en:publication.creada_en||"",distancia_km:null,detalles:{compra_id:buyId,venta_id:sellId,publicacion_propia_id:confirmedPair?.id||null,preferencia_id:interest.id,interest_operation:interest.tipo_operacion,preference_only:!confirmedPair,cantidad_lote_venta:quantity,compra_empresa:wantsBuy?(activeCompany?.razon_social||"Mi empresa"):(publication.empresas?.representado_razon_social||publication.empresas?.razon_social||"Empresa compradora"),venta_empresa:wantsBuy?(publication.empresas?.representado_razon_social||publication.empresas?.razon_social||"Empresa vendedora"):(activeCompany?.razon_social||"Mi empresa"),producto:productName,precio_compra:wantsBuy?target:publishedPrice,precio_venta:wantsBuy?publishedPrice:target,explicacion:confirmedPair?"Interés comercial y publicaciones confirmados por el motor de compatibilidad.":"Coincidencia calculada contra un interés comercial registrado; todavía no existe una publicación propia compatible para formalizar la propuesta."},publicacion:publication});
      }
     }
    }
   }
-  const uniqueMatches=Array.from(new Map(matches.map(x=>[x.id,x])).values());
+  // Consolidar por pareja compra/venta, no por origen del cálculo. Si el mismo
+  // par llega por publicaciones e intereses, conservar la variante formal y el mejor score.
+  const uniqueMatches=Array.from(matches.reduce((dedup,match)=>{
+   const buyId=String(match.detalles?.compra_id||"");
+   const sellId=String(match.detalles?.venta_id||"");
+   const key=buyId&&sellId?[buyId,sellId].sort().join(":"):match.id;
+   const previous=dedup.get(key);
+   if(!previous){dedup.set(key,match);return dedup;}
+   const preferred=previous.detalles?.preference_only&&!match.detalles?.preference_only?match:previous;
+   dedup.set(key,{
+    ...preferred,
+    indice_compatibilidad:Math.max(previous.indice_compatibilidad,match.indice_compatibilidad),
+    detalles:{
+     ...(previous.detalles||{}),
+     ...(match.detalles||{}),
+     preference_only:Boolean(previous.detalles?.preference_only)&&Boolean(match.detalles?.preference_only),
+     publicacion_propia_id:previous.detalles?.publicacion_propia_id||match.detalles?.publicacion_propia_id||null
+    }
+   });
+   return dedup;
+  },new Map<string,Opportunity>()).values());
   if(active){setItems(uniqueMatches.sort((a,b)=>b.indice_compatibilidad-a.indice_compatibilidad));await Promise.all(uniqueMatches.filter(x=>!x.detalles?.preference_only).map(x=>supabase.rpc("registrar_alerta_oportunidad",{p_publicacion_compra_id:String(x.detalles?.compra_id||""),p_publicacion_venta_id:String(x.detalles?.venta_id||"")} ).then(({error})=>{if(error)console.warn("No se pudo registrar alerta de oportunidad",error.message)})));}
  }catch(e){if(active)setError(e instanceof Error?e.message:"No se pudieron calcular las oportunidades.")}finally{if(active)setLoading(false)}};
  void load();
