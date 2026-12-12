@@ -85,6 +85,8 @@ La URL de retorno de Google también debe estar registrada en el proyecto OAuth 
 
 Las tareas programadas se desactivan en los despliegues de previsualización. Ambas rutas exigen `CRON_SECRET`.
 
+Pendiente de confirmar: el `vercel.json` de la raíz del repositorio también define una tarea diaria `contratos-vencidos` a las 03:15 UTC. No se activó en Cloudflare porque no figura en `apps/web/vercel.json`; primero hay que confirmar si la configuración raíz formaba parte del despliegue efectivo.
+
 Configurar también las variables y secretos del entorno Preview. Para probar escrituras desde una previsualización, utilizar un proyecto Supabase de pruebas; no conectar una previsualización a la clave de servicio de producción.
 
 ### ARCA
