@@ -80,7 +80,7 @@ async function getToken(cfg:{environment:string,cert:string,key:string,cuit?:str
    const m=xml.match(/(?:faultstring|descripcion|description|errorCode|codigo)[^>]*>([^<]{1,500})</i);
    const raw=(m?.[1]||"").trim();
    const code=(raw.match(/(?:coe\\.|cms\\.|xml\\.|wsn\\.|wsaa\\.)[A-Za-z0-9_.-]+/)||[])[0];
-   throw new Error(code||("ARCA_WSAA_FAULT_"+raw.replace(/[^A-Za-z0-9_.: -]/g,"").slice(0,180)||("ARCA_WSAA_HTTP_"+r.status));
+   throw new Error(code || (raw ? "ARCA_WSAA_FAULT_" + raw.replace(/[^A-Za-z0-9_.: -]/g, "").slice(0, 180) : "ARCA_WSAA_HTTP_" + r.status));
   }
   const token=nodeText(xml,"token"),sign=nodeText(xml,"sign"),exp=nodeText(xml,"expirationTime");
   if(!token||!sign)throw new Error("ARCA_WSAA_INVALID_RESPONSE");
