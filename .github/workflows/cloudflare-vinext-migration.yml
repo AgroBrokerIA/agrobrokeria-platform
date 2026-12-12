@@ -29,6 +29,8 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Install current dependencies
         run: npm ci
+      - name: Check Next.js API compatibility before migration
+        run: npx --yes vinext check
       - name: Add custom Worker entry before vinext init
         run: |
           mkdir -p worker
