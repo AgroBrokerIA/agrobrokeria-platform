@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 const cards=[
-{href:"/configuracion/membrete",icon:"🧾",title:"Membrete corporativo",text:"Logotipo, razón social, datos fiscales, domicilio y representante para FCO, SCO y LOI."},
+{href:"/configuracion/intereses",icon:"🌾",title:"Intereses comerciales",text:"Productos del catálogo, compras, ventas, volúmenes y condiciones para el motor de coincidencias IA."},\n{href:"/configuracion/membrete",icon:"🧾",title:"Membrete corporativo",text:"Logotipo, razón social, datos fiscales, domicilio y representante para FCO, SCO y LOI."},
 {href:"/configuracion/arca",icon:"◎",title:"Configuración ARCA",text:"Punto de venta, ambiente y verificación real de la conexión."},
 {href:"/configuracion/fiscal",icon:"▤",title:"Configuración fiscal",text:"Razón social, CUIT, IVA y domicilio utilizados en comprobantes."},
 {href:"/configuracion/pagos",icon:"🏦",title:"Configuración de pagos",text:"Cuentas bancarias y datos de cobro."},
