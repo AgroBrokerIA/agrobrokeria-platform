@@ -15,5 +15,5 @@ export function wscpeSoapAction(method: string): string {
 }
 
 export function countWscpeProvinces(xml: string): number {
-  return (xml.match(/<(?:[\\w.-]+:)?provincia(?:\\s[^>]*)?>/gi) ?? []).length;
+  return (xml.match(/<(?:[A-Za-z0-9_.-]+:)?provincia(?:\s[^>]*)?>/gi) ?? []).length;
 }
