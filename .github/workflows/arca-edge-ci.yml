@@ -23,4 +23,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Typecheck WSFE Edge Function
-        run: deno check supabase/functions/arca-facturacion/index.ts
+        run: deno test supabase/functions/arca-facturacion/xml_test.ts && deno check supabase/functions/arca-facturacion/index.ts
