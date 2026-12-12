@@ -9,7 +9,7 @@ npm run dev
 
 ## Cloudflare Workers con vinext
 
-La aplicación conserva `app/`, `next.config.ts` y los componentes Next.js. Para ejecutar el proyecto en Cloudflare Workers se utiliza vinext sobre Vite.
+La aplicación conserva `app/`, `next.config.ts` y los componentes Next.js. Para ejecutarla en Cloudflare Workers utiliza vinext sobre Vite.
 
 ```bash
 npm run dev:vinext
@@ -17,28 +17,31 @@ npm run build:vinext
 npm run start:vinext
 ```
 
-Antes de publicar, validar los comandos:
+Validaciones locales sin publicar:
 
 ```bash
 npm run deploy:vinext -- --dry-run
-npm run deploy:vinext -- --preview --dry-run
+npm run preview:vinext -- --help
 ```
 
-Comandos de despliegue:
+Despliegue directo:
 
 ```bash
-npm run deploy:vinext -- --preview
 npm run deploy:vinext
+npm run preview:vinext
 ```
 
-No utilizar `npx wrangler preview` como comando de despliegue de esta aplicación: ese comando no sustituye al despliegue de vinext.
+`npm run preview:vinext` crea un Worker Preview real. La opción `--preview` de `deploy:vinext` solamente selecciona el modo Vite y no crea por sí misma una URL de Preview.
 
-### Configuración de Workers Builds
+### Configuración de Cloudflare Workers Builds
 
-- Build command: `npm run build:vinext`
+Configurar el Worker con raíz `apps/web` y estos comandos:
+
+- Build command: **vacío**. El comando de despliegue ya compila la aplicación.
 - Production deploy command: `npm run deploy:vinext`
-- Preview deploy command: `npm run deploy:vinext -- --preview`
-- Root directory: `apps/web`
+- Preview command: `npm run preview:vinext`
+
+No utilizar `npx wrangler preview`: ese comando no lee `cloudflare.config.ts` y no despliega esta aplicación vinext. Los ajustes de Workers Builds se guardan en Cloudflare, no en este repositorio.
 
 Las variables públicas deben estar presentes durante la compilación de Workers Builds:
 
