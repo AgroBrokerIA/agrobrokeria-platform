@@ -99,7 +99,7 @@ jobs:
           from pathlib import Path
           path = Path("eslint.config.mjs")
           text = path.read_text()
-          text = text.replace('"build/**",', '"build/**",\\n    ".cloudflare/**",\\n    ".vinext/**",\\n    "dist/**",')
+          text = text.replace('"build/**",', '"build/**",\n    ".cloudflare/**",\n    ".vinext/**",\n    "dist/**",')
           path.write_text(text)
           PY
       - name: Report dependency audit introduced by vinext
