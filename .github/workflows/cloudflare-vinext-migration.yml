@@ -118,6 +118,7 @@ jobs:
           const fs = require("fs");
           const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
           pkg.scripts["typecheck:worker"] = "tsc --noEmit -p tsconfig.worker.json";
+          pkg.scripts["preview:vinext"] = "vinext-cloudflare previews deploy";
           fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
           NODE
           python - <<'PY'
@@ -230,8 +231,10 @@ jobs:
           exit 1
       - name: Validate Cloudflare production deploy command without uploading
         run: npm run deploy:vinext -- --dry-run
-      - name: Validate Cloudflare preview command without uploading
+      - name: Validate Vite preview mode without uploading (not a Worker Preview)
         run: npm run deploy:vinext -- --preview --dry-run
+      - name: Validate actual Worker Preview CLI without deploying
+        run: npm run preview:vinext -- --help
       - name: Verify legacy Next.js build remains available
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
