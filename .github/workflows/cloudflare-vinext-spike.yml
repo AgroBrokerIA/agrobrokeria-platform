@@ -11,9 +11,9 @@ permissions:
 
 jobs:
   migration-spike:
-    name: Generate and build Cloudflare configuration (isolated)
+    name: Generate, configure and test Cloudflare build (isolated)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/web
@@ -28,23 +28,117 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Install current dependencies
         run: npm ci
+      - name: Add custom Worker entry before vinext init
+        run: |
+          mkdir -p worker
+          cat > worker/index.ts <<'EOF'
+          import handler from "vinext/server/fetch-handler";
+
+          type WorkerEnv = { CRON_SECRET: string } & Record<string, unknown>;
+
+          export default {
+            fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext) {
+              return handler.fetch(request, env as never, ctx);
+            },
+            async scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
+              const routes: Record<string, string> = {
+                "0 12 * * 1-5": "/api/cron/market-data",
+                "30 12 * * 1-5": "/api/cron/verificaciones",
+              };
+              const path = routes[controller.cron];
+              if (!path) throw new Error(`Unsupported cron trigger: ${controller.cron}`);
+              if (!env.CRON_SECRET) throw new Error("CRON_SECRET is not configured");
+              const request = new Request(`https://internal.invalid${path}`, {
+                headers: { authorization: `Bearer ${env.CRON_SECRET}` },
+              });
+              const response = await handler.fetch(request, env as never, ctx);
+              if (!response.ok) throw new Error(`Scheduled route ${path} failed with HTTP ${response.status}`);
+            },
+          };
+          EOF
       - name: Initialize vinext in this disposable CI workspace
         run: npx --yes vinext init --platform=cloudflare --name=agrobrokeria-platform --cdn-cache=none --data-cache=none --image-optimization=none
+      - name: Configure Worker entry, production schedules and secret bindings
+        run: |
+          cat > cloudflare.config.ts <<'EOF'
+          import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
+
+          export default defineConfig(({ isPreview }) => ({
+            worker: defineWorker({
+              name: "agrobrokeria-platform",
+              entrypoint: "./worker/index.ts",
+              compatibilityDate: "2026-12-12",
+              compatibilityFlags: ["global_fetch_strictly_public"],
+              triggers: isPreview ? [] : [
+                triggers.scheduled({ schedule: "0 12 * * 1-5" }),
+                triggers.scheduled({ schedule: "30 12 * * 1-5" }),
+              ],
+              assets: {
+                htmlHandling: "none",
+                notFoundHandling: "none",
+                runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+              },
+              env: {
+                ASSETS: bindings.assets(),
+                CRON_SECRET: bindings.secret(),
+                NEXT_PUBLIC_SUPABASE_URL: bindings.secret(),
+                NEXT_PUBLIC_SUPABASE_ANON_KEY: bindings.secret(),
+                SUPABASE_SECRET_KEY: bindings.secret(),
+                ARCA_CERTIFICATE_BASE64: bindings.secret(),
+                ARCA_CERTIFICATE_HOMO_BASE64: bindings.secret(),
+                ARCA_PRIVATE_KEY_BASE64: bindings.secret(),
+                ARCA_PRIVATE_KEY_HOMO_BASE64: bindings.secret(),
+                CUIT_ARCA: bindings.secret(),
+                ARCA_ENVIRONMENT: bindings.text("HOMOLOGACION"),
+              },
+            }),
+          }));
+          EOF
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("tsconfig.json","utf8"));p.include=[...new Set([...(p.include||[]),".cloudflare/types/**/*.ts"])];fs.writeFileSync("tsconfig.json",JSON.stringify(p,null,2)+"\n")'
+          node -e 'const fs=require("fs");const p="eslint.config.mjs";let s=fs.readFileSync(p,"utf8");s=s.replace(""build/**",",""build/**",\n    ".cloudflare/**",\n    ".vinext/**",\n    "dist/**",");fs.writeFileSync(p,s)'
+      - name: Report dependency audit introduced by vinext
+        run: |
+          npm audit --json > /tmp/audit-all.json || true
+          npm audit --omit=dev --json > /tmp/audit-prod.json || true
+          node - <<'NODE'
+          const fs = require("fs");
+          for (const [label, path] of [["all", "/tmp/audit-all.json"], ["production", "/tmp/audit-prod.json"]]) {
+            const audit = JSON.parse(fs.readFileSync(path, "utf8"));
+            console.log(label + " audit summary:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
+            for (const [name, v] of Object.entries(audit.vulnerabilities || {})) {
+              console.log(JSON.stringify({scope: label, name, severity: v.severity, range: v.range, fixAvailable: v.fixAvailable, via: (v.via || []).map(x => typeof x === "string" ? x : {name:x.name,title:x.title,url:x.url})}));
+            }
+          }
+          NODE
       - name: Print generated configuration for review
         run: |
-          echo "=== changed files ==="
-          git status --short
           echo "=== package.json ==="
           cat package.json
           echo "=== cloudflare.config.ts ==="
           cat cloudflare.config.ts
+          echo "=== worker/index.ts ==="
+          cat worker/index.ts
           echo "=== vite.config.ts ==="
           cat vite.config.ts
-          echo "=== tsconfig.json ==="
-          cat tsconfig.json
-          echo "=== eslint ignores ==="
-          cat eslint.config.mjs
       - name: Build vinext application
         run: npm run build:vinext
+      - name: Typecheck and lint after generated files are excluded
+        run: |
+          npm run typecheck
+          npm run lint
+      - name: Smoke test built Worker preview
+        run: |
+          npm run start:vinext -- --host 127.0.0.1 --port 4173 > /tmp/vinext-preview.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --show-error --fail http://127.0.0.1:4173/login -o /tmp/vinext-login.html; then
+              echo "GET /login returned HTTP 200"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/vinext-preview.log
+          exit 1
       - name: Verify legacy Next.js build remains available
         run: npm run build
