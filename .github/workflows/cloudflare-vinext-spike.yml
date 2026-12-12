@@ -34,12 +34,27 @@ jobs:
           cat > worker/index.ts <<'EOF'
           import handler from "vinext/server/fetch-handler";
 
-          type WorkerEnv = Record<string, unknown>;
+          type WorkerEnv = { CRON_SECRET?: string } & Record<string, unknown>;
           type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void; passThroughOnException(): void };
+          type ScheduledControllerLike = { cron: string; scheduledTime: number };
 
           export default {
             fetch(request: Request, env: WorkerEnv, ctx: WorkerExecutionContext) {
               return handler.fetch(request, env as never, ctx as never);
+            },
+            async scheduled(controller: ScheduledControllerLike, env: WorkerEnv, ctx: WorkerExecutionContext) {
+              const routes: Record<string, string> = {
+                "0 12 * * 1-5": "/api/cron/market-data",
+                "30 12 * * 1-5": "/api/cron/verificaciones",
+              };
+              const path = routes[controller.cron];
+              if (!path) throw new Error(`Unsupported cron trigger: ${controller.cron}`);
+              if (!env.CRON_SECRET) throw new Error("CRON_SECRET is not configured");
+              const request = new Request(`https://internal.invalid${path}`, {
+                headers: { authorization: `Bearer ${env.CRON_SECRET}` },
+              });
+              const response = await handler.fetch(request, env as never, ctx as never);
+              if (!response.ok) throw new Error(`Scheduled route ${path} failed with HTTP ${response.status}`);
             },
           };
           EOF
@@ -48,7 +63,7 @@ jobs:
       - name: Configure Worker entry and secret bindings
         run: |
           cat > cloudflare.config.ts <<'EOF'
-          import { bindings, defineConfig, defineWorker } from "cf/config";
+          import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 
           export default defineConfig(({ isPreview }) => ({
             worker: defineWorker({
@@ -56,6 +71,10 @@ jobs:
               entrypoint: "./worker/index.ts",
               compatibilityDate: "2026-12-12",
               compatibilityFlags: ["global_fetch_strictly_public"],
+              triggers: isPreview ? [] : [
+                triggers.scheduled({ schedule: "0 12 * * 1-5" }),
+                triggers.scheduled({ schedule: "30 12 * * 1-5" }),
+              ],
               assets: {
                 htmlHandling: "none",
                 notFoundHandling: "none",
