@@ -66,6 +66,7 @@ jobs:
           import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 
           export default defineConfig(({ isPreview }) => ({
+            accountId: "0e423e4533c621daf0ae211b45603638",
             worker: defineWorker({
               name: "agrobrokeria-platform",
               entrypoint: "./worker/index.ts",
