@@ -13119,6 +13119,23 @@ export type Database = {
         Args: { p_cambios: Json; p_operacion_id: string }
         Returns: Json
       }
+      guardar_interes_comercial: {
+        Args: {
+          p_cantidad_maxima?: number
+          p_cantidad_minima?: number
+          p_company_id: string
+          p_incoterm_id?: number
+          p_localidad?: string
+          p_moneda_id?: number
+          p_prioridad?: number
+          p_precio_objetivo?: number
+          p_producto_id: number
+          p_provincia?: string
+          p_puerto?: string
+          p_tipo_operacion: string
+        }
+        Returns: string
+      }
       guardar_liquidacion_operacion: {
         Args: { p_datos: Json; p_operacion_id: string }
         Returns: Json
