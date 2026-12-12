@@ -20,11 +20,19 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_legacy_empresa_id uuid;
+  v_mapping_count integer;
   v_interest_id uuid;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'AUTH_REQUIRED'; END IF;
   IF p_company_id IS NULL OR p_producto_id IS NULL THEN RAISE EXCEPTION 'REQUIRED_FIELDS_MISSING'; END IF;
-  IF p_tipo_operacion NOT IN ('COMPRA','VENTA') THEN RAISE EXCEPTION 'INVALID_TIPO_OPERACION'; END IF;
+  IF p_tipo_operacion IS NULL OR p_tipo_operacion NOT IN ('COMPRA','VENTA') THEN
+    RAISE EXCEPTION 'INVALID_TIPO_OPERACION';
+  END IF;
+  IF (p_cantidad_minima IS NOT NULL AND p_cantidad_minima < 0)
+     OR (p_cantidad_maxima IS NOT NULL AND p_cantidad_maxima < 0)
+     OR (p_precio_objetivo IS NOT NULL AND p_precio_objetivo < 0) THEN
+    RAISE EXCEPTION 'INVALID_NEGATIVE_COMMERCIAL_VALUE';
+  END IF;
   IF p_cantidad_minima IS NOT NULL AND p_cantidad_maxima IS NOT NULL
      AND p_cantidad_minima > p_cantidad_maxima THEN
     RAISE EXCEPTION 'INVALID_QUANTITY_RANGE';
@@ -41,10 +49,17 @@ BEGIN
     WHERE cu.company_id = p_company_id AND cu.profile_id = auth.uid() AND cu.activo IS TRUE
   ) THEN RAISE EXCEPTION 'COMPANY_MEMBERSHIP_REQUIRED'; END IF;
 
-  SELECT m.empresa_id INTO STRICT v_legacy_empresa_id
+  SELECT count(*), min(m.empresa_id)
+    INTO v_mapping_count, v_legacy_empresa_id
   FROM public.company_empresa_map m
   JOIN public.empresas e ON e.id = m.empresa_id AND e.activa IS TRUE
   WHERE m.company_id = p_company_id;
+
+  IF v_mapping_count = 0 THEN
+    RAISE EXCEPTION 'COMPANY_LEGACY_MAPPING_MISSING_OR_INACTIVE';
+  ELSIF v_mapping_count > 1 THEN
+    RAISE EXCEPTION 'COMPANY_LEGACY_MAPPING_AMBIGUOUS';
+  END IF;
 
   IF NOT EXISTS (SELECT 1 FROM public.productos WHERE id = p_producto_id AND activo IS TRUE) THEN
     RAISE EXCEPTION 'PRODUCT_NOT_ACTIVE';
