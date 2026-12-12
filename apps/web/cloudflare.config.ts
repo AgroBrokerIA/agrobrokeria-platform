@@ -27,7 +27,7 @@ export default defineConfig(({ isPreview }) => ({
       ARCA_CERTIFICATE_HOMO_BASE64: bindings.secret(),
       ARCA_PRIVATE_KEY_BASE64: bindings.secret(),
       ARCA_PRIVATE_KEY_HOMO_BASE64: bindings.secret(),
-      CUIT_ARCA: bindings.secret(),
+      ARCA_CUIT: bindings.secret(),
       ARCA_ENVIRONMENT: bindings.text("HOMOLOGACION"),
       GOOGLE_CLIENT_ID: bindings.secret(),
       GOOGLE_CLIENT_SECRET: bindings.secret(),
