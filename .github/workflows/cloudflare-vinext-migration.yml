@@ -188,8 +188,16 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
-            if curl --silent --show-error --fail http://127.0.0.1:4173/login -o /tmp/vinext-login.html; then
+            if curl --silent --show-error --fail --dump-header /tmp/vinext-login.headers http://127.0.0.1:4173/login -o /tmp/vinext-login.html; then
               echo "GET /login returned HTTP 200"
+              for expected in "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin" "Permissions-Policy: camera=(), microphone=(), geolocation=()" "Strict-Transport-Security: max-age=31536000; includeSubDomains"; do
+                if ! grep --ignore-case --fixed-strings "$expected" /tmp/vinext-login.headers; then
+                  echo "Missing security response header: $expected"
+                  cat /tmp/vinext-login.headers
+                  exit 1
+                fi
+              done
+              echo "All configured security headers are present"
               for path in /api/cron/market-data /api/cron/verificaciones; do
                 status=$(curl --silent --output /tmp/cron-response.json --write-out "%{http_code}" "http://127.0.0.1:4173${path}")
                 if [ "$status" != "401" ]; then
