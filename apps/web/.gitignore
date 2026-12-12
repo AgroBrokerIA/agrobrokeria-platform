@@ -45,3 +45,9 @@ next-env.d.ts
 .vinext/
 .cloudflare/
 .dev.vars*
+
+# Cloudflare Workers and vinext build artifacts
+.cloudflare/
+.vinext/
+dist/
+.dev.vars*
