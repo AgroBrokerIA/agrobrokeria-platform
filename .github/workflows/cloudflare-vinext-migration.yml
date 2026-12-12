@@ -7,10 +7,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   migration-spike:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[vinext-generated]') }}
     name: Generate, configure and test Cloudflare build (isolated)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -150,12 +151,26 @@ jobs:
           const fs = require("fs");
           for (const [label, path] of [["all", "/tmp/audit-all.json"], ["production", "/tmp/audit-prod.json"]]) {
             const audit = JSON.parse(fs.readFileSync(path, "utf8"));
+            const totals = audit.metadata?.vulnerabilities?.total || 0;
             console.log(label + " audit summary:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
+            if (totals > 0) {
+              console.error(label + " dependency audit still contains vulnerabilities.");
+              process.exitCode = 1;
+            }
             for (const [name, v] of Object.entries(audit.vulnerabilities || {})) {
               console.log(JSON.stringify({scope: label, name, severity: v.severity, range: v.range, fixAvailable: v.fixAvailable, via: v.via, effects: v.effects, nodes: v.nodes}, null, 2));
             }
           }
           NODE
+      - name: Assert required Cloudflare migration bindings and adapters
+        run: |
+          grep -q 'accountId: "0e423e4533c621daf0ae211b45603638"' cloudflare.config.ts
+          grep -q 'IMAGES: bindings.images()' cloudflare.config.ts
+          grep -q 'ARCA_CUIT: bindings.secret()' cloudflare.config.ts
+          grep -q 'responseStoreAdapter({ mode: "self-contained" })' vite.config.ts
+          grep -q 'imagesOptimizer()' vite.config.ts
+          grep -q '0 12 \* \* 1-5' worker/index.ts
+          grep -q '30 12 \* \* 1-5' worker/index.ts
       - name: Print generated configuration for review
         run: |
           echo "=== package.json ==="
@@ -222,3 +237,15 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-placeholder
         run: npm run build
+      - name: Persist validated migration configuration on the migration branch
+        if: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[vinext-generated]') }}
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/web/package.json apps/web/package-lock.json apps/web/vite.config.ts apps/web/cloudflare.config.ts apps/web/worker/index.ts apps/web/tsconfig.worker.json apps/web/tsconfig.json apps/web/eslint.config.mjs apps/web/.gitignore
+          git status --short
+          if ! git diff --cached --quiet; then
+            git commit -m "build: add Cloudflare vinext configuration [vinext-generated]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
