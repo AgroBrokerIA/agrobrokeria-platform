@@ -1,0 +1,50 @@
+name: Cloudflare vinext migration spike
+
+on:
+  push:
+    branches:
+      - cloudflare/vinext-compatibility-spike
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migration-spike:
+    name: Generate and build Cloudflare configuration (isolated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install current dependencies
+        run: npm ci
+      - name: Initialize vinext in this disposable CI workspace
+        run: npx --yes vinext init --platform=cloudflare --name=agrobrokeria-platform --cdn-cache=none --data-cache=none --image-optimization=none
+      - name: Print generated configuration for review
+        run: |
+          echo "=== changed files ==="
+          git status --short
+          echo "=== package.json ==="
+          cat package.json
+          echo "=== cloudflare.config.ts ==="
+          cat cloudflare.config.ts
+          echo "=== vite.config.ts ==="
+          cat vite.config.ts
+          echo "=== tsconfig.json ==="
+          cat tsconfig.json
+          echo "=== eslint ignores ==="
+          cat eslint.config.mjs
+      - name: Build vinext application
+        run: npm run build:vinext
+      - name: Verify legacy Next.js build remains available
+        run: npm run build
