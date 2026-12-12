@@ -95,7 +95,13 @@ jobs:
           }));
           EOF
           node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("tsconfig.json","utf8"));p.include=[...new Set([...(p.include||[]),".cloudflare/types/**/*.ts"])];fs.writeFileSync("tsconfig.json",JSON.stringify(p,null,2)+"\n")'
-          node -e 'const fs=require("fs");const p="eslint.config.mjs";let s=fs.readFileSync(p,"utf8");s=s.replace(""build/**",",""build/**",\n    ".cloudflare/**",\n    ".vinext/**",\n    "dist/**",");fs.writeFileSync(p,s)'
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("eslint.config.mjs")
+          text = path.read_text()
+          text = text.replace('"build/**",', '"build/**",\\n    ".cloudflare/**",\\n    ".vinext/**",\\n    "dist/**",')
+          path.write_text(text)
+          PY
       - name: Report dependency audit introduced by vinext
         run: |
           npm audit --json > /tmp/audit-all.json || true
