@@ -72,7 +72,7 @@ export default function OportunidadesPage(){
      }
      const preferredLocation=norm([interest.provincia,interest.localidad,interest.puerto].filter(Boolean).join(" "));
      const publicationLocation=norm([publication.provincia,publication.localidad,publication.puerto].filter(Boolean).join(" "));
-     const locationScore=!preferredLocation?70:publicationLocation.includes(preferredLocation)||preferredLocation.includes(publicationLocation)?100:50;
+     const locationScore=!preferredLocation?70:!!publicationLocation&&(publicationLocation.includes(preferredLocation)||preferredLocation.includes(publicationLocation))?100:50;
      const quantityScore=interest.cantidad_minima!=null||interest.cantidad_maxima!=null?100:70;
      const score=Math.round(40+quantityScore*.25+priceScore*.20+locationScore*.15);
      const purchaseCompany=interestIsBuy?(company?.razon_social||"Mi empresa"):(publication.empresas?.representado_razon_social||publication.empresas?.razon_social||"Empresa compradora");
@@ -144,7 +144,7 @@ export default function OportunidadesPage(){
       if(target!==null&&publishedPrice!==null)priceScore=wantsBuy?(target>=publishedPrice?100:Math.max(0,Math.min(100,target/publishedPrice*100))):(publishedPrice>=target?100:Math.max(0,Math.min(100,publishedPrice/target*100)));
       const preferredLocation=norm([interest.provincia,interest.localidad,interest.puerto].filter(Boolean).join(" "));
       const publicationLocation=norm([publication.provincia,publication.localidad,publication.puerto].filter(Boolean).join(" "));
-      const locationScore=!preferredLocation?70:publicationLocation.includes(preferredLocation)||preferredLocation.includes(publicationLocation)?100:50;
+      const locationScore=!preferredLocation?70:!!publicationLocation&&(publicationLocation.includes(preferredLocation)||preferredLocation.includes(publicationLocation))?100:50;
       const quantityScore=interest.cantidad_minima!=null||interest.cantidad_maxima!=null?100:70;
       const score=Math.round(40+quantityScore*.25+priceScore*.20+locationScore*.15);
       const buy= wantsBuy?null:publication, sell=wantsBuy?publication:null;
