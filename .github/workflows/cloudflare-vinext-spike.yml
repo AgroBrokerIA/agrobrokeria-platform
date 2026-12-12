@@ -130,19 +130,6 @@ jobs:
             }
           }
           NODE
-        run: |
-          npm audit --json > /tmp/audit-all.json || true
-          npm audit --omit=dev --json > /tmp/audit-prod.json || true
-          node - <<'NODE'
-          const fs = require("fs");
-          for (const [label, path] of [["all", "/tmp/audit-all.json"], ["production", "/tmp/audit-prod.json"]]) {
-            const audit = JSON.parse(fs.readFileSync(path, "utf8"));
-            console.log(label + " audit summary:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
-            for (const [name, v] of Object.entries(audit.vulnerabilities || {})) {
-              console.log(JSON.stringify({scope: label, name, severity: v.severity, range: v.range, fixAvailable: v.fixAvailable, via: (v.via || []).map(x => typeof x === "string" ? x : {name:x.name,title:x.title,url:x.url})}));
-            }
-          }
-          NODE
       - name: Print generated configuration for review
         run: |
           echo "=== package.json ==="
@@ -155,9 +142,10 @@ jobs:
           cat vite.config.ts
       - name: Build vinext application
         run: npm run build:vinext
-      - name: Typecheck and lint after generated files are excluded
+      - name: Typecheck application and custom Worker separately
         run: |
           npm run typecheck
+          npm run typecheck:worker
           npm run lint
       - name: Smoke test built Worker preview
         run: |
