@@ -94,7 +94,19 @@ jobs:
             }),
           }));
           EOF
-          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("tsconfig.json","utf8"));p.include=[...new Set([...(p.include||[]),".cloudflare/types/**/*.ts"])];fs.writeFileSync("tsconfig.json",JSON.stringify(p,null,2)+"\n")'
+          cat > tsconfig.worker.json <<'EOF'
+          {
+            "extends": "./tsconfig.json",
+            "compilerOptions": { "noEmit": true },
+            "include": ["worker/**/*.ts", ".cloudflare/types/**/*.ts"]
+          }
+          EOF
+          node - <<'NODE'
+          const fs = require("fs");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          pkg.scripts["typecheck:worker"] = "tsc --noEmit -p tsconfig.worker.json";
+          fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          NODE
           python - <<'PY'
           from pathlib import Path
           path = Path("eslint.config.mjs")
@@ -103,6 +115,21 @@ jobs:
           path.write_text(text)
           PY
       - name: Report dependency audit introduced by vinext
+        run: |
+          npm audit fix || true
+          npm audit --json > /tmp/audit-all.json || true
+          npm audit --omit=dev --json > /tmp/audit-prod.json || true
+          npm ls vite @vercel/og satori fflate vinext @vinext/cloudflare --depth=6 || true
+          node - <<'NODE'
+          const fs = require("fs");
+          for (const [label, path] of [["all", "/tmp/audit-all.json"], ["production", "/tmp/audit-prod.json"]]) {
+            const audit = JSON.parse(fs.readFileSync(path, "utf8"));
+            console.log(label + " audit summary:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
+            for (const [name, v] of Object.entries(audit.vulnerabilities || {})) {
+              console.log(JSON.stringify({scope: label, name, severity: v.severity, range: v.range, fixAvailable: v.fixAvailable, via: v.via, effects: v.effects, nodes: v.nodes}, null, 2));
+            }
+          }
+          NODE
         run: |
           npm audit --json > /tmp/audit-all.json || true
           npm audit --omit=dev --json > /tmp/audit-prod.json || true
