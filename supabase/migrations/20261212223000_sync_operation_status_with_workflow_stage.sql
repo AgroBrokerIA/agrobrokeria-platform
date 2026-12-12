@@ -23,7 +23,7 @@ BEGIN
   END IF;
 
   v_estado := CASE
-    WHEN v_orden = 1 THEN 'ACEPTADA'
+    WHEN v_orden = 1 THEN NULL -- preserve the initial ACEPTADA/NEGOCIACION state
     WHEN v_orden BETWEEN 2 AND 3 THEN 'NEGOCIACION'
     WHEN v_orden BETWEEN 4 AND 6 THEN 'EN_CONTRATO'
     WHEN v_orden = 7 THEN 'EN_LOGISTICA'
@@ -63,7 +63,7 @@ WITH etapa_actual AS (
 estado_esperado AS (
   SELECT operacion_id,
          CASE
-           WHEN orden = 1 THEN 'ACEPTADA'
+           WHEN orden = 1 THEN NULL -- preserve the initial ACEPTADA/NEGOCIACION state
            WHEN orden BETWEEN 2 AND 3 THEN 'NEGOCIACION'
            WHEN orden BETWEEN 4 AND 6 THEN 'EN_CONTRATO'
            WHEN orden = 7 THEN 'EN_LOGISTICA'
