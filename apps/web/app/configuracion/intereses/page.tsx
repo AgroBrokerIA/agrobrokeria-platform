@@ -14,6 +14,7 @@ const emptyDraft:Draft={producto_id:"",tipo_operacion:"COMPRA",cantidad_minima:"
 
 export default function InteresesComercialesPage(){
  const[companyId,setCompanyId]=useState<string|null>(null);
+ const[editingKey,setEditingKey]=useState<string|null>(null);
  const[products,setProducts]=useState<Product[]>([]);
  const[currencies,setCurrencies]=useState<Currency[]>([]);
  const[incoterms,setIncoterms]=useState<Incoterm[]>([]);
@@ -48,6 +49,7 @@ export default function InteresesComercialesPage(){
  useEffect(()=>{void load()},[load]);
 
  const editItem=(x:Interest)=>{
+  setEditingKey(x.producto_id+":"+x.tipo_operacion);
   setDraft({producto_id:String(x.producto_id),tipo_operacion:x.tipo_operacion,cantidad_minima:x.cantidad_minima==null?"":String(x.cantidad_minima),cantidad_maxima:x.cantidad_maxima==null?"":String(x.cantidad_maxima),precio_objetivo:x.precio_objetivo==null?"":String(x.precio_objetivo),moneda_id:x.moneda_id==null?"":String(x.moneda_id),provincia:x.provincia||"",localidad:x.localidad||"",puerto:x.puerto||"",incoterm_id:x.incoterm_id==null?"":String(x.incoterm_id),prioridad:String(x.prioridad??5)});
   setNotice("Modificá los datos y guardá para actualizar este interés.");
  };
@@ -73,7 +75,7 @@ export default function InteresesComercialesPage(){
    });
    if(rpcError)throw rpcError;
    setNotice("Interés comercial guardado. El motor de compatibilidad podrá considerarlo en sus próximos cálculos.");
-   setDraft(emptyDraft);await load();
+   setDraft(emptyDraft);setEditingKey(null);await load();
   }catch(e){setError(e instanceof Error?e.message:"No se pudo guardar el interés comercial.");}
   finally{setSaving(false);}
  };
@@ -85,8 +87,8 @@ export default function InteresesComercialesPage(){
   <section className="profile-card" style={{padding:22,marginBottom:20}}>
    <h2 style={{marginTop:0}}>Agregar o actualizar interés</h2>
    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}>
-    <label>Producto del catálogo<select value={draft.producto_id} onChange={e=>setDraft({...draft,producto_id:e.target.value})} style={fieldStyle}><option value="">Seleccionar producto</option>{products.map(x=><option key={x.id} value={x.id}>{x.nombre}{x.categoria?" · "+x.categoria:""}</option>)}</select></label>
-    <label>Operación<select value={draft.tipo_operacion} onChange={e=>setDraft({...draft,tipo_operacion:e.target.value as Draft["tipo_operacion"]})} style={fieldStyle}><option value="COMPRA">Quiero comprar</option><option value="VENTA">Quiero vender</option></select></label>
+    <label>Producto del catálogo<select disabled={editingKey!==null} value={draft.producto_id} onChange={e=>setDraft({...draft,producto_id:e.target.value})} style={fieldStyle}><option value="">Seleccionar producto</option>{products.map(x=><option key={x.id} value={x.id}>{x.nombre}{x.categoria?" · "+x.categoria:""}</option>)}</select></label>
+    <label>Operación<select disabled={editingKey!==null} value={draft.tipo_operacion} onChange={e=>setDraft({...draft,tipo_operacion:e.target.value as Draft["tipo_operacion"]})} style={fieldStyle}><option value="COMPRA">Quiero comprar</option><option value="VENTA">Quiero vender</option></select></label>
     <label>Volumen mínimo (TN)<input type="number" min="0" step="0.01" value={draft.cantidad_minima} onChange={e=>setDraft({...draft,cantidad_minima:e.target.value})} style={fieldStyle}/></label>
     <label>Volumen máximo (TN)<input type="number" min="0" step="0.01" value={draft.cantidad_maxima} onChange={e=>setDraft({...draft,cantidad_maxima:e.target.value})} style={fieldStyle}/></label>
     <label>Precio objetivo<input type="number" min="0" step="0.01" value={draft.precio_objetivo} onChange={e=>setDraft({...draft,precio_objetivo:e.target.value})} style={fieldStyle}/></label>
@@ -97,7 +99,7 @@ export default function InteresesComercialesPage(){
     <label>Incoterm<select value={draft.incoterm_id} onChange={e=>setDraft({...draft,incoterm_id:e.target.value})} style={fieldStyle}><option value="">Sin especificar</option>{incoterms.map(x=><option key={x.id} value={x.id}>{x.codigo}</option>)}</select></label>
     <label>Prioridad (0–10)<input type="number" min="0" max="10" step="1" value={draft.prioridad} onChange={e=>setDraft({...draft,prioridad:e.target.value})} style={fieldStyle}/></label>
    </div>
-   <div style={{display:"flex",gap:10,marginTop:18,flexWrap:"wrap"}}><button type="button" onClick={()=>void save()} disabled={saving||loading} className="profile-edit">{saving?"Guardando…":"Guardar interés comercial"}</button><button type="button" onClick={()=>{setDraft(emptyDraft);setNotice("")}} className="profile-editor-cancel">Limpiar formulario</button></div>
+   <div style={{display:"flex",gap:10,marginTop:18,flexWrap:"wrap"}}><button type="button" onClick={()=>void save()} disabled={saving||loading} className="profile-edit">{saving?"Guardando…":"Guardar interés comercial"}</button><button type="button" onClick={()=>{setDraft(emptyDraft);setEditingKey(null);setNotice("")}} className="profile-editor-cancel">Cancelar / limpiar</button></div>
   </section>
   <section className="profile-card" style={{padding:22}}>
    <h2 style={{marginTop:0}}>Preferencias registradas</h2>
