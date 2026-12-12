@@ -48,7 +48,7 @@ Las variables públicas deben estar presentes durante la compilación de Workers
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 
-Estas dos variables se incorporan al código del navegador. La clave anon es pública por diseño; la seguridad de los datos depende de las políticas RLS de Supabase. No colocar aquí la clave de servicio.
+Estas dos variables deben configurarse tanto en el entorno de compilación de Workers Builds como en las variables de runtime del Worker, porque también las leen rutas del servidor. Se incorporan al código del navegador: la clave anon es pública por diseño y la seguridad de los datos depende de las políticas RLS de Supabase. No colocar aquí la clave de servicio.
 
 ### Secretos y variables del Worker
 
@@ -84,6 +84,8 @@ La URL de retorno de Google también debe estar registrada en el proyecto OAuth 
 - Sincronización de verificaciones: lunes a viernes, 12:30 UTC.
 
 Las tareas programadas se desactivan en los despliegues de previsualización. Ambas rutas exigen `CRON_SECRET`.
+
+Configurar también las variables y secretos del entorno Preview. Para probar escrituras desde una previsualización, utilizar un proyecto Supabase de pruebas; no conectar una previsualización a la clave de servicio de producción.
 
 ### ARCA
 
