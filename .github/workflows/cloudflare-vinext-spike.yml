@@ -44,7 +44,7 @@ jobs:
           };
           EOF
       - name: Initialize vinext in this disposable CI workspace
-        run: npx --yes vinext init --platform=cloudflare --name=agrobrokeria-platform --cdn-cache=response-store --response-store-mode=self-contained --data-cache=none --image-optimization=none
+        run: npx --yes vinext init --platform=cloudflare --name=agrobrokeria-platform --cdn-cache=response-store --response-store-mode=self-contained --data-cache=none --image-optimization=cloudflare-images
       - name: Configure Worker entry and secret bindings
         run: |
           cat > cloudflare.config.ts <<'EOF'
