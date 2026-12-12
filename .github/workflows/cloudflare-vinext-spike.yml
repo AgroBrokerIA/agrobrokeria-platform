@@ -116,6 +116,12 @@ jobs:
           text = text.replace('"build/**",', '"build/**",\n    ".cloudflare/**",\n    ".vinext/**",\n    "dist/**",')
           path.write_text(text)
           PY
+          node - <<'NODE'
+          const fs = require("fs");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          pkg.overrides = { ...(pkg.overrides || {}), satori: { ...((pkg.overrides || {}).satori || {}), fflate: "^0.7.5" } };
+          fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          NODE
       - name: Report dependency audit introduced by vinext
         run: |
           npm audit fix || true
