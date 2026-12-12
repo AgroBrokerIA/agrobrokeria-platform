@@ -1,5 +1,6 @@
-import { createClient, corsHeaders } from "https://esm.sh/@supabase/supabase-js@2.112.1";
-import forge from "npm:node-forge@1.3.1";
+import { allText, hasSoapFault, nodeText } from "./xml.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.1";
+import forge from "npm:node-forge@1.4.4";
 
 const URL=Deno.env.get("SUPABASE_URL")!, ANON=Deno.env.get("SUPABASE_ANON_KEY")!, SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db=createClient(URL,SERVICE);
@@ -25,7 +26,7 @@ function envPem(pemName:string,base64Name:string){
  if(pem)return pem;
  const b64=Deno.env.get(base64Name)||"";
  if(!b64)return "";
- try{return new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\\s/g,"")),c=>c.charCodeAt(0)))}catch{return ""}
+ try{return new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g,"")),c=>c.charCodeAt(0)))}catch{return ""}
 }
 const GLOBAL_ARCA_CUIT=envText("ARCA_CUIT");
 const GLOBAL_CERT=envPem("ARCA_CERT_PEM","ARCA_CERTIFICATE_BASE64");
@@ -33,9 +34,6 @@ const GLOBAL_KEY=envPem("ARCA_PRIVATE_KEY_PEM","ARCA_PRIVATE_KEY_BASE64");
 const GLOBAL_ENV=envText("ARCA_ENVIRONMENT")||"production";
 function endpoints(environment:string){const homo=environment!=="production";return {homo,wsaa:homo?"https://wsaahomo.afip.gov.ar/ws/services/LoginCms":"https://wsaa.afip.gov.ar/ws/services/LoginCms",wsfe:homo?"https://wswhomo.afip.gov.ar/wsfev1/service.asmx":"https://servicios1.afip.gov.ar/wsfev1/service.asmx"}}
 
-function nodeText(xml:string,name:string){const d=new DOMParser().parseFromString(xml,"text/xml");const n=d?.getElementsByTagName(name)[0]||d?.getElementsByTagNameNS("*",name)[0];return n?.textContent?.trim()||null}
-function allText(xml:string,name:string){const d=new DOMParser().parseFromString(xml,"text/xml");return Array.from(d?.getElementsByTagName(name)||[]).map(x=>x.textContent?.trim()||"")}
-function hasSoapFault(xml:string){return !!nodeText(xml,"faultstring")||!!nodeText(xml,"Fault")}
 const tokenCache=new Map<string,{token:string,sign:string,expiresAt:number}>();
 const tokenInflight=new Map<string,Promise<{token:string,sign:string,expiresAt:number}>>();
 function cacheKey(cfg:{environment:string,cert:string,key:string,cuit?:string}){return cfg.environment+"|"+(cfg.cuit||"")+"|"+cfg.cert.slice(0,64)}
@@ -48,7 +46,57 @@ function makeCms(certPem:string,keyPem:string){if(!certPem||!keyPem)throw new Er
  const tra='<?xml version="1.0" encoding="UTF-8"?><loginTicketRequest version="1.0"><header><uniqueId>'+Math.floor(now.getTime()/1000)+'</uniqueId><generationTime>'+fmt(new Date(now.getTime()-60000))+'</generationTime><expirationTime>'+fmt(new Date(now.getTime()+600000))+'</expirationTime></header><service>wsfe</service></loginTicketRequest>';
  const p7=forge.pkcs7.createSignedData();p7.content=forge.util.createBuffer(tra,"utf8");p7.addCertificate(cert);p7.addSigner({key,certificate:cert,digestAlgorithm:forge.pki.oids.sha1,authenticatedAttributes:[{type:forge.pki.oids.contentType,value:forge.pki.oids.data},{type:forge.pki.oids.messageDigest},{type:forge.pki.oids.signingTime,value:now}]});p7.sign({detached:true});return forge.util.encode64(forge.asn1.toDer(p7.toAsn1()).getBytes());
 }
-async function getToken(cfg:{environment:string,cert:string,key:string,cuit?:string}){const key=cacheKey(cfg),now=Date.now();const cached=tokenCache.get(key);if(cached&&cached.expiresAt>now+60000)return cached;const pending=tokenInflight.get(key);if(pending)return pending;const p=(async()=>{const ep=endpoints(cfg.environment),cms=makeCms(cfg.cert,cfg.key);const body='<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><loginCms xmlns="http://wsaa.view.sua.dvadac.desein.afip.gov"><in0>'+cms+'</in0></loginCms></soapenv:Body></soapenv:Envelope>';const r=await fetchWithTimeout(ep.wsaa,{method:"POST",headers:{"content-type":"text/xml; charset=utf-8","SOAPAction":"urn:LoginCms"},body});const xml=await r.text();if(!r.ok){const m=xml.match(/(?:faultstring|descripcion|description|errorCode|codigo)[^>]*>([^<]{1,500})</i);const raw=(m?.[1]||"").trim();const code=(raw.match(/(?:coe\\.|cms\\.|xml\\.|wsn\\.|wsaa\\.)[A-Za-z0-9_.-]+/)||[])[0];throw new Error(code||("ARCA_WSAA_FAULT_"+raw.replace(/[^A-Za-z0-9_.: -]/g,"").slice(0,180)||("ARCA_WSAA_HTTP_"+r.status)))};const token=nodeText(xml,"token"),sign=nodeText(xml,"sign"),exp=nodeText(xml,"expirationTime");if(!token||!sign)throw new Error("ARCA_WSAA_INVALID_RESPONSE");const expiresAt=exp?Date.parse(exp):now+10*60*60*1000;const out={token,sign,expiresAt};tokenCache.set(key,out);return out})().finally(()=>tokenInflight.delete(key));tokenInflight.set(key,p);return p}
+async function getToken(cfg:{environment:string,cert:string,key:string,cuit?:string}){
+ const key=cacheKey(cfg),now=Date.now();
+ const cached=tokenCache.get(key);
+ if(cached&&cached.expiresAt>now+60000)return cached;
+ const pending=tokenInflight.get(key);
+ if(pending)return pending;
+ const p=(async()=>{
+  const cuit=String(cfg.cuit||"").replace(/\D/g,"");
+  if(cuit.length!==11)throw new Error("ARCA_CUIT_INVALID");
+  const ambiente=cfg.environment==="production"?"PRODUCCION":"HOMOLOGACION";
+  const servicio="wsfe";
+  const {data:stored,error:readError}=await db.from("arca_tickets_acceso")
+   .select("token,sign,expiration_time")
+   .eq("cuit",cuit).eq("ambiente",ambiente).eq("servicio",servicio)
+   .gt("expiration_time",new Date(now+60000).toISOString()).maybeSingle();
+  if(readError)throw new Error("ARCA_TA_STORAGE_READ_FAILED");
+  if(stored?.token&&stored?.sign){
+   const expiresAt=Date.parse(stored.expiration_time);
+   if(Number.isFinite(expiresAt)&&expiresAt>now+60000){
+    const saved={token:stored.token,sign:stored.sign,expiresAt};
+    tokenCache.set(key,saved);
+    return saved;
+   }
+  }
+  const ep=endpoints(cfg.environment),cms=makeCms(cfg.cert,cfg.key);
+  const body='<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><loginCms xmlns="http://wsaa.view.sua.dvadac.desein.afip.gov"><in0>'+cms+'</in0></loginCms></soapenv:Body></soapenv:Envelope>';
+  const r=await fetchWithTimeout(ep.wsaa,{method:"POST",headers:{"content-type":"text/xml; charset=utf-8","SOAPAction":"urn:LoginCms"},body});
+  const xml=await r.text();
+  if(!r.ok){
+   const m=xml.match(/(?:faultstring|descripcion|description|errorCode|codigo)[^>]*>([^<]{1,500})</i);
+   const raw=(m?.[1]||"").trim();
+   const code=(raw.match(/(?:coe\\.|cms\\.|xml\\.|wsn\\.|wsaa\\.)[A-Za-z0-9_.-]+/)||[])[0];
+   throw new Error(code || (raw ? "ARCA_WSAA_FAULT_" + raw.replace(/[^A-Za-z0-9_.: -]/g, "").slice(0, 180) : "ARCA_WSAA_HTTP_" + r.status));
+  }
+  const token=nodeText(xml,"token"),sign=nodeText(xml,"sign"),exp=nodeText(xml,"expirationTime");
+  if(!token||!sign)throw new Error("ARCA_WSAA_INVALID_RESPONSE");
+  const expiresAt=exp?Date.parse(exp):NaN;
+  if(!Number.isFinite(expiresAt)||expiresAt<=now+60000)throw new Error("ARCA_WSAA_INVALID_TICKET_EXPIRATION");
+  const out={token,sign,expiresAt};
+  const {error:saveError}=await db.from("arca_tickets_acceso").upsert({
+   cuit,ambiente,servicio,token,sign,
+   expiration_time:new Date(expiresAt).toISOString(),
+   updated_at:new Date().toISOString()
+  },{onConflict:"cuit,ambiente,servicio"});
+  if(saveError)throw new Error("ARCA_TA_STORAGE_WRITE_FAILED");
+  tokenCache.set(key,out);
+  return out;
+ })().finally(()=>tokenInflight.delete(key));
+ tokenInflight.set(key,p);
+ return p;
+}
 async function soap(method:string,inner:string,a:{token:string,sign:string},cfg:{environment:string,cuit:string}){const ep=endpoints(cfg.environment);const body='<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><'+method+' xmlns="http://ar.gov.afip.dif.FEV1/"><Auth><Token>'+esc(a.token)+'</Token><Sign>'+esc(a.sign)+'</Sign><Cuit>'+esc(cfg.cuit)+'</Cuit></Auth>'+inner+'</'+method+'></soapenv:Body></soapenv:Envelope>';const r=await fetchWithTimeout(ep.wsfe,{method:"POST",headers:{"content-type":"text/xml; charset=utf-8","SOAPAction":'"http://ar.gov.afip.dif.FEV1/'+method+'"'},body});const xml=await r.text();if(!r.ok||hasSoapFault(xml))throw new Error("ARCA_"+method+"_HTTP_"+r.status);return{ok:r.ok,status:r.status,xml}}
 async function authorize(i:any,cfg:{environment:string,cuit:string,cert:string,key:string}){
  const a=await getToken(cfg);
@@ -107,7 +155,7 @@ Deno.serve(async req=>{
   const companyAdmin=await isCompanyAdmin(user.id,String(i.empresa_id));
   const{data:p}=await db.from("operacion_participantes").select("empresa_id").eq("operacion_id",i.operacion_id).eq("empresa_id",i.empresa_id).limit(1);
   if(!platformAdmin&&(!companyAdmin||!p?.length))return new Response(JSON.stringify({error:"COMPANY_ADMIN_OR_PLATFORM_ADMIN_REQUIRED"}),{status:403});
-  const{data:company}=await db.from("companies").select("cuit").eq("id",i.empresa_id).maybeSingle();if(!company?.cuit)return new Response(JSON.stringify({error:"ARCA_COMPANY_CUIT_NOT_CONFIGURED"}),{status:409});const{data:arcaCfg}=await db.from("arca_company_config").select("environment,punto_venta,enabled,production_enabled,cert_secret_name,private_key_secret_name,cert_homologacion_secret_name,private_key_homologacion_secret_name").eq("company_id",i.empresa_id).maybeSingle();let cfg:any;if(arcaCfg){if(!arcaCfg.enabled)return new Response(JSON.stringify({error:"ARCA_COMPANY_DISABLED"}),{status:409});if(Number(i.punto_venta)!==Number(arcaCfg.punto_venta))return new Response(JSON.stringify({error:"ARCA_PUNTO_VENTA_MISMATCH"}),{status:409});const env=arcaCfg.environment;if(env==="production"&&!arcaCfg.production_enabled)return new Response(JSON.stringify({error:"ARCA_PRODUCTION_LOCKED_UNTIL_EXPLICIT_APPROVAL"}),{status:423});const certName=env==="production"?(arcaCfg.cert_secret_name||"ARCA_CERTIFICATE_BASE64"):(arcaCfg.cert_homologacion_secret_name||"ARCA_CERTIFICATE_HOMO_BASE64");const keyName=env==="production"?(arcaCfg.private_key_secret_name||"ARCA_PRIVATE_KEY_BASE64"):(arcaCfg.private_key_homologacion_secret_name||"ARCA_PRIVATE_KEY_HOMO_BASE64");cfg={environment:env,cuit:(arcaCfg.cuit_secret_name?Deno.env.get(arcaCfg.cuit_secret_name):"")||company.cuit,cert:envPem(certName,certName),key:envPem(keyName,keyName)};}else{if(GLOBAL_ENV==="production")return new Response(JSON.stringify({error:"ARCA_PRODUCTION_LOCKED_UNTIL_EXPLICIT_APPROVAL"}),{status:423});if(company.cuit!==GLOBAL_ARCA_CUIT)return new Response(JSON.stringify({error:"ARCA_COMPANY_NOT_CONFIGURED"}),{status:409});cfg={environment:GLOBAL_ENV,cuit:GLOBAL_ARCA_CUIT,cert:GLOBAL_CERT,key:GLOBAL_KEY};}if(i.estado==="AUTORIZADA")return new Response(JSON.stringify({ok:true,reused:true,invoice_id:id}),{headers:{"content-type":"application/json"}});
+  const{data:company}=await db.from("companies").select("cuit").eq("id",i.empresa_id).maybeSingle();if(!company?.cuit)return new Response(JSON.stringify({error:"ARCA_COMPANY_CUIT_NOT_CONFIGURED"}),{status:409});const{data:arcaCfg}=await db.from("arca_company_config").select("environment,punto_venta,enabled,production_enabled,cuit_secret_name,cert_secret_name,private_key_secret_name,cert_homologacion_secret_name,private_key_homologacion_secret_name").eq("company_id",i.empresa_id).maybeSingle();let cfg:any;if(arcaCfg){if(!arcaCfg.enabled)return new Response(JSON.stringify({error:"ARCA_COMPANY_DISABLED"}),{status:409});if(Number(i.punto_venta)!==Number(arcaCfg.punto_venta))return new Response(JSON.stringify({error:"ARCA_PUNTO_VENTA_MISMATCH"}),{status:409});const env=arcaCfg.environment;if(env==="production"&&!arcaCfg.production_enabled)return new Response(JSON.stringify({error:"ARCA_PRODUCTION_LOCKED_UNTIL_EXPLICIT_APPROVAL"}),{status:423});const certName=env==="production"?(arcaCfg.cert_secret_name||"ARCA_CERTIFICATE_BASE64"):(arcaCfg.cert_homologacion_secret_name||"ARCA_CERTIFICATE_HOMO_BASE64");const keyName=env==="production"?(arcaCfg.private_key_secret_name||"ARCA_PRIVATE_KEY_BASE64"):(arcaCfg.private_key_homologacion_secret_name||"ARCA_PRIVATE_KEY_HOMO_BASE64");cfg={environment:env,cuit:(arcaCfg.cuit_secret_name?Deno.env.get(arcaCfg.cuit_secret_name):"")||company.cuit,cert:envPem(certName,certName),key:envPem(keyName,keyName)};}else{if(GLOBAL_ENV==="production")return new Response(JSON.stringify({error:"ARCA_PRODUCTION_LOCKED_UNTIL_EXPLICIT_APPROVAL"}),{status:423});if(company.cuit!==GLOBAL_ARCA_CUIT)return new Response(JSON.stringify({error:"ARCA_COMPANY_NOT_CONFIGURED"}),{status:409});cfg={environment:GLOBAL_ENV,cuit:GLOBAL_ARCA_CUIT,cert:GLOBAL_CERT,key:GLOBAL_KEY};}if(i.estado==="AUTORIZADA")return new Response(JSON.stringify({ok:true,reused:true,invoice_id:id}),{headers:{"content-type":"application/json"}});
   await db.from("facturas").update({estado:"PENDIENTE_ARCA",arca_environment:cfg.environment==="production"?"PRODUCCION":"HOMOLOGACION",arca_service:"wsfev1",actualizada_en:new Date().toISOString()}).eq("id",id);
   try{
    const enriched={...i,moneda_codigo:i.monedas?.codigo};const o=await authorize(enriched,cfg),ok=o.result==="A"&&!!o.cae,v=o.venc&&/^\d{8}$/.test(o.venc)?o.venc.slice(0,4)+"-"+o.venc.slice(4,6)+"-"+o.venc.slice(6,8):null;
