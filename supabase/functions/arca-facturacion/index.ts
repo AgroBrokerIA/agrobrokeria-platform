@@ -48,7 +48,57 @@ function makeCms(certPem:string,keyPem:string){if(!certPem||!keyPem)throw new Er
  const tra='<?xml version="1.0" encoding="UTF-8"?><loginTicketRequest version="1.0"><header><uniqueId>'+Math.floor(now.getTime()/1000)+'</uniqueId><generationTime>'+fmt(new Date(now.getTime()-60000))+'</generationTime><expirationTime>'+fmt(new Date(now.getTime()+600000))+'</expirationTime></header><service>wsfe</service></loginTicketRequest>';
  const p7=forge.pkcs7.createSignedData();p7.content=forge.util.createBuffer(tra,"utf8");p7.addCertificate(cert);p7.addSigner({key,certificate:cert,digestAlgorithm:forge.pki.oids.sha1,authenticatedAttributes:[{type:forge.pki.oids.contentType,value:forge.pki.oids.data},{type:forge.pki.oids.messageDigest},{type:forge.pki.oids.signingTime,value:now}]});p7.sign({detached:true});return forge.util.encode64(forge.asn1.toDer(p7.toAsn1()).getBytes());
 }
-async function getToken(cfg:{environment:string,cert:string,key:string,cuit?:string}){const key=cacheKey(cfg),now=Date.now();const cached=tokenCache.get(key);if(cached&&cached.expiresAt>now+60000)return cached;const pending=tokenInflight.get(key);if(pending)return pending;const p=(async()=>{const ep=endpoints(cfg.environment),cms=makeCms(cfg.cert,cfg.key);const body='<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><loginCms xmlns="http://wsaa.view.sua.dvadac.desein.afip.gov"><in0>'+cms+'</in0></loginCms></soapenv:Body></soapenv:Envelope>';const r=await fetchWithTimeout(ep.wsaa,{method:"POST",headers:{"content-type":"text/xml; charset=utf-8","SOAPAction":"urn:LoginCms"},body});const xml=await r.text();if(!r.ok){const m=xml.match(/(?:faultstring|descripcion|description|errorCode|codigo)[^>]*>([^<]{1,500})</i);const raw=(m?.[1]||"").trim();const code=(raw.match(/(?:coe\\.|cms\\.|xml\\.|wsn\\.|wsaa\\.)[A-Za-z0-9_.-]+/)||[])[0];throw new Error(code||("ARCA_WSAA_FAULT_"+raw.replace(/[^A-Za-z0-9_.: -]/g,"").slice(0,180)||("ARCA_WSAA_HTTP_"+r.status)))};const token=nodeText(xml,"token"),sign=nodeText(xml,"sign"),exp=nodeText(xml,"expirationTime");if(!token||!sign)throw new Error("ARCA_WSAA_INVALID_RESPONSE");const expiresAt=exp?Date.parse(exp):now+10*60*60*1000;const out={token,sign,expiresAt};tokenCache.set(key,out);return out})().finally(()=>tokenInflight.delete(key));tokenInflight.set(key,p);return p}
+async function getToken(cfg:{environment:string,cert:string,key:string,cuit?:string}){
+ const key=cacheKey(cfg),now=Date.now();
+ const cached=tokenCache.get(key);
+ if(cached&&cached.expiresAt>now+60000)return cached;
+ const pending=tokenInflight.get(key);
+ if(pending)return pending;
+ const p=(async()=>{
+  const cuit=String(cfg.cuit||"").replace(/\\D/g,"");
+  if(cuit.length!==11)throw new Error("ARCA_CUIT_INVALID");
+  const ambiente=cfg.environment==="production"?"PRODUCCION":"HOMOLOGACION";
+  const servicio="wsfe";
+  const {data:stored,error:readError}=await db.from("arca_tickets_acceso")
+   .select("token,sign,expiration_time")
+   .eq("cuit",cuit).eq("ambiente",ambiente).eq("servicio",servicio)
+   .gt("expiration_time",new Date(now+60000).toISOString()).maybeSingle();
+  if(readError)throw new Error("ARCA_TA_STORAGE_READ_FAILED");
+  if(stored?.token&&stored?.sign){
+   const expiresAt=Date.parse(stored.expiration_time);
+   if(Number.isFinite(expiresAt)&&expiresAt>now+60000){
+    const saved={token:stored.token,sign:stored.sign,expiresAt};
+    tokenCache.set(key,saved);
+    return saved;
+   }
+  }
+  const ep=endpoints(cfg.environment),cms=makeCms(cfg.cert,cfg.key);
+  const body='<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><loginCms xmlns="http://wsaa.view.sua.dvadac.desein.afip.gov"><in0>'+cms+'</in0></loginCms></soapenv:Body></soapenv:Envelope>';
+  const r=await fetchWithTimeout(ep.wsaa,{method:"POST",headers:{"content-type":"text/xml; charset=utf-8","SOAPAction":"urn:LoginCms"},body});
+  const xml=await r.text();
+  if(!r.ok){
+   const m=xml.match(/(?:faultstring|descripcion|description|errorCode|codigo)[^>]*>([^<]{1,500})</i);
+   const raw=(m?.[1]||"").trim();
+   const code=(raw.match(/(?:coe\\.|cms\\.|xml\\.|wsn\\.|wsaa\\.)[A-Za-z0-9_.-]+/)||[])[0];
+   throw new Error(code||("ARCA_WSAA_FAULT_"+raw.replace(/[^A-Za-z0-9_.: -]/g,"").slice(0,180)||("ARCA_WSAA_HTTP_"+r.status));
+  }
+  const token=nodeText(xml,"token"),sign=nodeText(xml,"sign"),exp=nodeText(xml,"expirationTime");
+  if(!token||!sign)throw new Error("ARCA_WSAA_INVALID_RESPONSE");
+  const expiresAt=exp?Date.parse(exp):NaN;
+  if(!Number.isFinite(expiresAt)||expiresAt<=now+60000)throw new Error("ARCA_WSAA_INVALID_TICKET_EXPIRATION");
+  const out={token,sign,expiresAt};
+  const {error:saveError}=await db.from("arca_tickets_acceso").upsert({
+   cuit,ambiente,servicio,token,sign,
+   expiration_time:new Date(expiresAt).toISOString(),
+   updated_at:new Date().toISOString()
+  },{onConflict:"cuit,ambiente,servicio"});
+  if(saveError)throw new Error("ARCA_TA_STORAGE_WRITE_FAILED");
+  tokenCache.set(key,out);
+  return out;
+ })().finally(()=>tokenInflight.delete(key));
+ tokenInflight.set(key,p);
+ return p;
+}
 async function soap(method:string,inner:string,a:{token:string,sign:string},cfg:{environment:string,cuit:string}){const ep=endpoints(cfg.environment);const body='<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><'+method+' xmlns="http://ar.gov.afip.dif.FEV1/"><Auth><Token>'+esc(a.token)+'</Token><Sign>'+esc(a.sign)+'</Sign><Cuit>'+esc(cfg.cuit)+'</Cuit></Auth>'+inner+'</'+method+'></soapenv:Body></soapenv:Envelope>';const r=await fetchWithTimeout(ep.wsfe,{method:"POST",headers:{"content-type":"text/xml; charset=utf-8","SOAPAction":'"http://ar.gov.afip.dif.FEV1/'+method+'"'},body});const xml=await r.text();if(!r.ok||hasSoapFault(xml))throw new Error("ARCA_"+method+"_HTTP_"+r.status);return{ok:r.ok,status:r.status,xml}}
 async function authorize(i:any,cfg:{environment:string,cuit:string,cert:string,key:string}){
  const a=await getToken(cfg);
