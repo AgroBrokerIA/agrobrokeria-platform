@@ -1,4 +1,5 @@
 name: Web CI
+# Revalidate the compatible lockfile remediation on the pull request head
 # Launch validation: production-ready main branch
 
 concurrency:
