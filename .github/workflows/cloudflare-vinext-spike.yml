@@ -124,6 +124,14 @@ jobs:
           pkg.overrides = { ...(pkg.overrides || {}), satori: { ...((pkg.overrides || {}).satori || {}), fflate: "^0.7.5" } };
           fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
           NODE
+          cat >> .gitignore <<'EOF'
+          
+          # Cloudflare Workers and vinext build artifacts
+          .cloudflare/
+          .vinext/
+          dist/
+          .dev.vars*
+          EOF
       - name: Report dependency audit introduced by vinext
         run: |
           npm audit fix || true
