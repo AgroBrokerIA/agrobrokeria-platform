@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.1";
 import forge from "npm:node-forge@1.3.1";
-import { wscpeNamespaceForMethod, wscpeSoapAction } from "./wscpe_protocol.ts";
+import { countWscpeProvinces, wscpeNamespaceForMethod, wscpeSoapAction } from "./wscpe_protocol.ts";
 
 const URL=Deno.env.get("SUPABASE_URL")!, ANON=Deno.env.get("SUPABASE_ANON_KEY")!, SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db=createClient(URL,SERVICE);
@@ -214,7 +214,9 @@ Deno.serve(async req=>{
         const response=await soap(environment,"ConsultarProvinciasReq","",{token:ticket.token,sign:ticket.sign,cuit});
         const responseErrors=allErrors(response);
         if(responseErrors.length)return json({ok:false,environment,wsaa:"OK",wscpe:"REJECTED",errors:responseErrors,error:"ARCA_WSCPE_HOMOLOGATION_QUERY_FAILED"},502);
-        return json({ok:true,environment,certificate_valid:true,private_key_matches:true,wsaa:"OK",wscpe:"OK",message:"Autenticación y consulta de provincias WSCPE completadas. No se emitió ninguna Carta de Porte."});
+        const provinceCount=countWscpeProvinces(response);
+        if(provinceCount===0)return json({ok:false,environment,wsaa:"OK",wscpe:"EMPTY_RESPONSE",error:"ARCA_WSCPE_PROVINCES_EMPTY"},502);
+        return json({ok:true,environment,certificate_valid:true,private_key_matches:true,wsaa:"OK",wscpe:"OK",provinces:provinceCount,message:"Autenticación y consulta de provincias WSCPE completadas. No se emitió ninguna Carta de Porte."});
       }catch(e){return json({ok:false,environment,error:e instanceof Error?e.message:"ARCA_HOMOLOGATION_DIAGNOSTIC_FAILED"},502);}
     }
     if(b.action==="check_download_status"){
