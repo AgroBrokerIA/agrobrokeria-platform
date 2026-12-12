@@ -13,3 +13,7 @@ export function wscpeSoapAction(method: string): string {
     + operation.charAt(0).toLowerCase()
     + operation.slice(1);
 }
+
+export function countWscpeProvinces(xml: string): number {
+  return (xml.match(/<(?:[\\w.-]+:)?provincia(?:\\s[^>]*)?>/gi) ?? []).length;
+}
