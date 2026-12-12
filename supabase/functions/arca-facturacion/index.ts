@@ -34,10 +34,8 @@ const GLOBAL_ENV=envText("ARCA_ENVIRONMENT")||"production";
 function endpoints(environment:string){const homo=environment!=="production";return {homo,wsaa:homo?"https://wsaahomo.afip.gov.ar/ws/services/LoginCms":"https://wsaa.afip.gov.ar/ws/services/LoginCms",wsfe:homo?"https://wswhomo.afip.gov.ar/wsfev1/service.asmx":"https://servicios1.afip.gov.ar/wsfev1/service.asmx"}}
 
 function decodeXmlText(value:string){return value.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&").trim()}
-function xmlTagPattern(name:string){return name.replace(/[.*+?^${}()|[\]\\]/g,"\\function nodeText(xml:string,name:string){const d=new DOMParser().parseFromString(xml,"text/xml");const n=d?.getElementsByTagName(name)[0]||d?.getElementsByTagNameNS("*",name)[0];return n?.textContent?.trim()||null}
-function allText(xml:string,name:string){const d=new DOMParser().parseFromString(xml,"text/xml");return Array.from(d?.getElementsByTagName(name)||[]).map(x=>x.textContent?.trim()||"")}")}
-function nodeText(xml:string,name:string){const tag=xmlTagPattern(name);const match=xml.match(new RegExp("<(?:[A-Za-z0-9_.-]+:)?" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?" + tag + "\\s*>","i"));return match?decodeXmlText(match[1].replace(/<[^>]+>/g,"")):null}
-function allText(xml:string,name:string){const tag=xmlTagPattern(name);const pattern=new RegExp("<(?:[A-Za-z0-9_.-]+:)?" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?" + tag + "\\s*>","gi");return Array.from(xml.matchAll(pattern),m=>decodeXmlText(m[1].replace(/<[^>]+>/g,"")))}
+function nodeText(xml:string,name:string){const tag=name;const match=xml.match(new RegExp("<(?:[A-Za-z0-9_.-]+:)?" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?" + tag + "\\s*>","i"));return match?decodeXmlText(match[1].replace(/<[^>]+>/g,"")):null}
+function allText(xml:string,name:string){const tag=name;const pattern=new RegExp("<(?:[A-Za-z0-9_.-]+:)?" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?" + tag + "\\s*>","gi");return Array.from(xml.matchAll(pattern),m=>decodeXmlText(m[1].replace(/<[^>]+>/g,"")))}
 function hasSoapFault(xml:string){return !!nodeText(xml,"faultstring")||!!nodeText(xml,"Fault")}
 const tokenCache=new Map<string,{token:string,sign:string,expiresAt:number}>();
 const tokenInflight=new Map<string,Promise<{token:string,sign:string,expiresAt:number}>>();
