@@ -1,0 +1,216 @@
+name: Cloudflare vinext migration validation
+
+on:
+  push:
+    branches:
+      - cloudflare/vinext-migration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migration-spike:
+    name: Generate, configure and test Cloudflare build (isolated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install current dependencies
+        run: npm ci
+      - name: Add custom Worker entry before vinext init
+        run: |
+          mkdir -p worker
+          cat > worker/index.ts <<'EOF'
+          import handler from "vinext/server/fetch-handler";
+
+          type WorkerEnv = { CRON_SECRET?: string } & Record<string, unknown>;
+          type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void; passThroughOnException(): void };
+          type ScheduledControllerLike = { cron: string; scheduledTime: number };
+
+          export default {
+            fetch(request: Request, env: WorkerEnv, ctx: WorkerExecutionContext) {
+              return handler.fetch(request, env as never, ctx as never);
+            },
+            async scheduled(controller: ScheduledControllerLike, env: WorkerEnv, ctx: WorkerExecutionContext) {
+              const routes: Record<string, string> = {
+                "0 12 * * 1-5": "/api/cron/market-data",
+                "30 12 * * 1-5": "/api/cron/verificaciones",
+              };
+              const path = routes[controller.cron];
+              if (!path) throw new Error(`Unsupported cron trigger: ${controller.cron}`);
+              if (!env.CRON_SECRET) throw new Error("CRON_SECRET is not configured");
+              const request = new Request(`https://internal.invalid${path}`, {
+                headers: { authorization: `Bearer ${env.CRON_SECRET}` },
+              });
+              const response = await handler.fetch(request, env as never, ctx as never);
+              if (!response.ok) throw new Error(`Scheduled route ${path} failed with HTTP ${response.status}`);
+            },
+          };
+          EOF
+      - name: Initialize vinext in this disposable CI workspace
+        run: npx --yes vinext init --platform=cloudflare --name=agrobrokeria-platform --cdn-cache=response-store --response-store-mode=self-contained --data-cache=none --image-optimization=cloudflare-images
+      - name: Configure Worker entry and secret bindings
+        run: |
+          cat > cloudflare.config.ts <<'EOF'
+          import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
+
+          export default defineConfig(({ isPreview }) => ({
+            accountId: "0e423e4533c621daf0ae211b45603638",
+            worker: defineWorker({
+              name: "agrobrokeria-platform",
+              entrypoint: "./worker/index.ts",
+              compatibilityDate: "2026-12-12",
+              compatibilityFlags: ["global_fetch_strictly_public"],
+              triggers: isPreview ? [] : [
+                triggers.scheduled({ schedule: "0 12 * * 1-5" }),
+                triggers.scheduled({ schedule: "30 12 * * 1-5" }),
+              ],
+              assets: {
+                htmlHandling: "none",
+                notFoundHandling: "none",
+                runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+              },
+              env: {
+                ASSETS: bindings.assets(),
+                IMAGES: bindings.images(),
+                CRON_SECRET: bindings.secret(),
+                NEXT_PUBLIC_SUPABASE_URL: bindings.secret(),
+                NEXT_PUBLIC_SUPABASE_ANON_KEY: bindings.secret(),
+                SUPABASE_SECRET_KEY: bindings.secret(),
+                ARCA_CERTIFICATE_BASE64: bindings.secret(),
+                ARCA_CERTIFICATE_HOMO_BASE64: bindings.secret(),
+                ARCA_PRIVATE_KEY_BASE64: bindings.secret(),
+                ARCA_PRIVATE_KEY_HOMO_BASE64: bindings.secret(),
+                ARCA_CUIT: bindings.secret(),
+                ARCA_ENVIRONMENT: bindings.text("HOMOLOGACION"),
+                GOOGLE_CLIENT_ID: bindings.secret(),
+                GOOGLE_CLIENT_SECRET: bindings.secret(),
+                GOOGLE_REFRESH_TOKEN: bindings.secret(),
+                GOOGLE_OAUTH_REDIRECT_URI: bindings.text("https://agrobrokeria.com.ar/api/videollamadas/google/callback"),
+                TRANSLATION_API_URL: bindings.secret(),
+                TRANSLATION_API_KEY: bindings.secret(),
+                TRANSLATION_PROVIDER: bindings.secret(),
+                TRANSLATION_MODEL: bindings.secret(),
+              },
+            }),
+          }));
+          EOF
+          cat > tsconfig.worker.json <<'EOF'
+          {
+            "extends": "./tsconfig.json",
+            "compilerOptions": { "noEmit": true },
+            "include": ["worker/**/*.ts", ".cloudflare/types/**/*.ts"]
+          }
+          EOF
+          node - <<'NODE'
+          const fs = require("fs");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          pkg.scripts["typecheck:worker"] = "tsc --noEmit -p tsconfig.worker.json";
+          fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          NODE
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("eslint.config.mjs")
+          text = path.read_text()
+          text = text.replace('"build/**",', '"build/**",\n    ".cloudflare/**",\n    ".vinext/**",\n    "dist/**",')
+          path.write_text(text)
+          PY
+          node - <<'NODE'
+          const fs = require("fs");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          pkg.overrides = { ...(pkg.overrides || {}), satori: { ...((pkg.overrides || {}).satori || {}), fflate: "^0.7.5" } };
+          fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          NODE
+          cat >> .gitignore <<'EOF'
+          
+          # Cloudflare Workers and vinext build artifacts
+          .cloudflare/
+          .vinext/
+          dist/
+          .dev.vars*
+          EOF
+      - name: Report dependency audit introduced by vinext
+        run: |
+          npm audit fix || true
+          npm audit --json > /tmp/audit-all.json || true
+          npm audit --omit=dev --json > /tmp/audit-prod.json || true
+          npm ls vite @vercel/og satori fflate vinext @vinext/cloudflare --depth=6 || true
+          node - <<'NODE'
+          const fs = require("fs");
+          for (const [label, path] of [["all", "/tmp/audit-all.json"], ["production", "/tmp/audit-prod.json"]]) {
+            const audit = JSON.parse(fs.readFileSync(path, "utf8"));
+            console.log(label + " audit summary:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
+            for (const [name, v] of Object.entries(audit.vulnerabilities || {})) {
+              console.log(JSON.stringify({scope: label, name, severity: v.severity, range: v.range, fixAvailable: v.fixAvailable, via: v.via, effects: v.effects, nodes: v.nodes}, null, 2));
+            }
+          }
+          NODE
+      - name: Print generated configuration for review
+        run: |
+          echo "=== package.json ==="
+          cat package.json
+          echo "=== cloudflare.config.ts ==="
+          cat cloudflare.config.ts
+          echo "=== worker/index.ts ==="
+          cat worker/index.ts
+          echo "=== vite.config.ts ==="
+          cat vite.config.ts
+      - name: Build vinext application with explicit public build variables
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-placeholder
+        run: npm run build:vinext
+      - name: Typecheck application and custom Worker separately
+        run: |
+          npm run typecheck
+          npm run typecheck:worker
+          npm run lint
+      - name: Smoke test built Worker preview and protected cron routes
+        env:
+          CRON_SECRET: ci-only-cron-secret
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-placeholder
+          SUPABASE_SECRET_KEY: ci-only-service-placeholder
+          ARCA_ENVIRONMENT: HOMOLOGACION
+        run: |
+          npm run start:vinext -- --host 127.0.0.1 --port 4173 > /tmp/vinext-preview.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --show-error --fail http://127.0.0.1:4173/login -o /tmp/vinext-login.html; then
+              echo "GET /login returned HTTP 200"
+              for path in /api/cron/market-data /api/cron/verificaciones; do
+                status=$(curl --silent --output /tmp/cron-response.json --write-out "%{http_code}" "http://127.0.0.1:4173${path}")
+                if [ "$status" != "401" ]; then
+                  echo "Expected protected route ${path} to return HTTP 401 without Authorization; received ${status}"
+                  cat /tmp/cron-response.json
+                  exit 1
+                fi
+                echo "${path} rejects unauthenticated requests (HTTP 401)"
+              done
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/vinext-preview.log
+          exit 1
+      - name: Validate Cloudflare production deploy command without uploading
+        run: npm run deploy:vinext -- --dry-run
+      - name: Validate Cloudflare preview command without uploading
+        run: npm run deploy:vinext -- --preview --dry-run
+      - name: Verify legacy Next.js build remains available
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-placeholder
+        run: npm run build
