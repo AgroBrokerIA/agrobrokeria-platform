@@ -56,6 +56,7 @@ export default function OportunidadesPage(){
     const productName=productNames.get(Number(interest.producto_id));
     if(!productName)continue;
     for(const publication of pubs){
+     if(publication.empresa_id===companyMap.empresa_id||publication.empresas?.intermediario_empresa_id===companyMap.empresa_id)continue;
      if(interestIsBuy?!isSell(publication.tipo):!isBuy(publication.tipo))continue;
      if(norm(publication.productos?.nombre)!==norm(productName))continue;
      if(interest.moneda_id&&publication.moneda_id&&Number(interest.moneda_id)!==publication.moneda_id)continue;
