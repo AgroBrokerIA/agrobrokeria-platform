@@ -49,7 +49,7 @@ BEGIN
     WHERE cu.company_id = p_company_id AND cu.profile_id = auth.uid() AND cu.activo IS TRUE
   ) THEN RAISE EXCEPTION 'COMPANY_MEMBERSHIP_REQUIRED'; END IF;
 
-  SELECT count(*), min(m.empresa_id)
+  SELECT count(*), min(m.empresa_id::text)::uuid
     INTO v_mapping_count, v_legacy_empresa_id
   FROM public.company_empresa_map m
   JOIN public.empresas e ON e.id = m.empresa_id AND e.activa IS TRUE
