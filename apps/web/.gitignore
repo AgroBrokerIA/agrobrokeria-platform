@@ -41,3 +41,12 @@ yarn-error.log*
 next-env.d.ts
 
 .secrets/
+/dist/
+.vinext/
+.cloudflare/
+
+# Cloudflare Workers and vinext build artifacts
+.cloudflare/
+.vinext/
+dist/
+.dev.vars*
