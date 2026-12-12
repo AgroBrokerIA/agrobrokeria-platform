@@ -15,7 +15,7 @@ CREATE OR REPLACE FUNCTION public.guardar_interes_comercial(
 )
 RETURNS uuid
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
