@@ -25,6 +25,7 @@ DECLARE
     v_id uuid;
     v_active_company uuid;
     v_empresa_id uuid;
+    v_mapping_count integer;
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuario no autenticado';
@@ -53,14 +54,21 @@ BEGIN
         RAISE EXCEPTION 'El usuario no pertenece a la empresa indicada';
     END IF;
 
-    SELECT m.empresa_id
-      INTO v_empresa_id
+    SELECT count(*)
+      INTO v_mapping_count
       FROM public.company_empresa_map m
      WHERE m.company_id = v_active_company;
 
-    IF v_empresa_id IS NULL THEN
+    IF v_mapping_count = 0 THEN
         RAISE EXCEPTION 'COMPANY_LEGACY_MAPPING_MISSING';
+    ELSIF v_mapping_count > 1 THEN
+        RAISE EXCEPTION 'COMPANY_LEGACY_MAPPING_AMBIGUOUS';
     END IF;
+
+    SELECT m.empresa_id
+      INTO STRICT v_empresa_id
+      FROM public.company_empresa_map m
+     WHERE m.company_id = v_active_company;
 
     IF NOT EXISTS (
         SELECT 1
@@ -80,7 +88,7 @@ BEGIN
         RAISE EXCEPTION 'El producto % no existe o está inactivo', p_producto_id;
     END IF;
 
-    IF p_tipo_operacion NOT IN ('COMPRA', 'VENTA') THEN
+    IF p_tipo_operacion IS NULL OR p_tipo_operacion NOT IN ('COMPRA', 'VENTA') THEN
         RAISE EXCEPTION 'INVALID_TIPO_OPERACION';
     END IF;
 
