@@ -354,7 +354,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) return setError("El comprobante no puede superar 10 MB.");
     if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type)) return setError("El comprobante debe ser PDF, JPG o PNG.");
-    if (!miTransportista || miTransportista.empresa_id !== cierre.empresa_transportista_id) return setError("Solo el transportista de este cierre puede cargar el comprobante.");
+    if (!miTransportista || miTransportista.empresa_id !== cierre.empresa_transportista_id || miTransportista.verificacion_estado !== "VERIFICADO" || miTransportista.activo !== true) return setError("Solo el transportista verificado y activo de este cierre puede cargar el comprobante.");
     setSaving(true); setError(""); setNotice("");
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const path = cierre.id + "/" + Date.now() + "-" + safeName;
@@ -394,7 +394,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       {notice && <div role="status" style={{ padding: 10, borderRadius: 8, border: "1px solid #a7f3d0", background: "#ecfdf5", color: "#166534", fontSize: 12 }}>{notice}</div>}
 
       {cierres.map(cierre => {
-        const esTransportistaDelCierre = Boolean(miTransportista && miTransportista.empresa_id === cierre.empresa_transportista_id);
+        const esTransportistaDelCierre = Boolean(miTransportista && miTransportista.empresa_id === cierre.empresa_transportista_id && miTransportista.verificacion_estado === "VERIFICADO" && miTransportista.activo === true);
         const disponibles = Number(cierre.cantidad_camiones) - (viajesPorCierre[cierre.id] || 0);
         return (
           <div key={cierre.id} style={{ display: "grid", gap: 8, padding: 12, border: "1px solid #dbe4ee", borderRadius: 10, background: "#f8fafc" }}>
