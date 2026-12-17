@@ -8,7 +8,7 @@ export default defineConfig(({ isPreview }) => ({
     compatibilityDate: "2026-12-12",
     compatibilityFlags: ["global_fetch_strictly_public"],
     triggers: isPreview ? [] : [
-      triggers.scheduled({ schedule: "30 12 * * 1-5" }),
+                triggers.scheduled({ schedule: "30 12 * * 1-5" }),
     ],
     assets: {
       htmlHandling: "none",
