@@ -62,3 +62,10 @@ export function normalizeBcrCommodityLabel(label: string): string | null {
   if (/^(SORGO|SORG)(?:\b|\s*\/)/.test(normalized)) return "Sorgo";
   return null;
 }
+
+export function classifyOrientativePosition(context: string): "DISPONIBLE" | "FUTURO" | "SIN_POSICION" {
+  const value = context.toLowerCase();
+  if (/\b(disp|disponible)\b|entrega\s+inmediata|c\/desc/i.test(value)) return "DISPONIBLE";
+  if (/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|futuro)\b|\b\d{1,2}\/\d{1,2}\b/i.test(value)) return "FUTURO";
+  return "SIN_POSICION";
+}
