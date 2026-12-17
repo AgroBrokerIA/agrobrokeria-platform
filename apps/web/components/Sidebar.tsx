@@ -68,7 +68,7 @@ export default function Sidebar() {
     });
     return () => { mounted = false; };
   }, []);
-  const visibleMenu = menu.filter((item) => item.ruta !== "/administracion" || esAdminPlataforma);
+  const visibleMenu = menu.filter((item) => !["/administracion","/verificaciones"].includes(item.ruta) || esAdminPlataforma);
   return <aside style={{width:260,background:"#111827",color:"white",minHeight:"100vh",padding:20,overflowY:"auto"}}>
     <h2 style={{marginBottom:30,color:"#22c55e"}}>AgroBroker IA</h2>
     {visibleMenu.map((item)=><Link key={item.key+":"+item.ruta} href={item.ruta} style={{display:"block",color:"white",textDecoration:"none",padding:"10px 0"}}><span aria-hidden="true">{item.icon}</span>{" "}{translations[lang][item.key] || item.fallback}</Link>)}
