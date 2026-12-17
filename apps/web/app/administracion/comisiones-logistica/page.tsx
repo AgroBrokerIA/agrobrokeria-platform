@@ -125,7 +125,7 @@ export default function ComisionesLogisticaPage() {
       <section className="company-card">
         <h2>Control obligatorio</h2>
         <p>Verificá en el home banking que la transferencia haya ingresado efectivamente, que el importe coincida con la comisión del cierre y que la referencia bancaria corresponda. No apruebes basándote únicamente en una captura o en el comprobante adjunto.</p>
-        <p>La comisión logística vigente en el cierre es del 1% del flete pactado. Esta comisión es independiente de la comisión comercial de AgroBrokerIA de USD 1 por tonelada.</p>
+        <p>El cierre actual calcula una comisión logística del 1% del flete pactado. Es un concepto distinto de la comisión comercial de AgroBrokerIA de USD 1 por tonelada; no se debe confundir ni modificar sin una decisión comercial expresa.</p>
       </section>
 
       <section className="company-card">
