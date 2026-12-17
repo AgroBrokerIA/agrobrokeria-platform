@@ -24,7 +24,7 @@ function readArcaConfig(): ArcaConfig {
   const arcaDir = path.join(process.cwd(), ".secrets", "arca");
 
   return {
-    cuit: (process.env.ARCA_CUIT ?? "").trim(),
+    cuit: (process.env.ARCA_CUIT ?? process.env.CUIT_ARCA ?? "").trim(),
     environment: isProduction ? "PRODUCCION" : "HOMOLOGACION",
     certificatePath: path.join(
       arcaDir,
