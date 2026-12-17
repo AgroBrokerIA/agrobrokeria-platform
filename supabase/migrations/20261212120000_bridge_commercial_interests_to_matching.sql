@@ -136,7 +136,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_intereses_comerciales_empresa_producto_tipo
 
 -- When a bridge row coexists with a manually maintained capability row, use the
 -- explicit commercial interest for quantity scoring without mutating manual data.
-DO $
+DO $migration$
 DECLARE
   v_definition text;
   v_old text := 'order by ep.prioridad desc nulls last limit 1;';
@@ -149,7 +149,7 @@ BEGIN
   v_definition := replace(v_definition, v_old, v_new);
   EXECUTE v_definition;
 END;
-$;
+$migration$;
 
 COMMENT ON FUNCTION public.recalcular_capacidad_producto_desde_intereses(uuid, integer) IS
   'Maintains separate buy/sell empresas_productos projections from active interests; preserves manual capability rows.';
