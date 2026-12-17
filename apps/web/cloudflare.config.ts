@@ -8,6 +8,7 @@ export default defineConfig(({ isPreview }) => ({
     compatibilityDate: "2026-12-12",
     compatibilityFlags: ["global_fetch_strictly_public"],
     triggers: isPreview ? [] : [
+      triggers.scheduled({ schedule: "0 12 * * 1-5" }),
       triggers.scheduled({ schedule: "30 12 * * 1-5" }),
     ],
     assets: {
@@ -28,6 +29,6 @@ export default defineConfig(({ isPreview }) => ({
       ARCA_PRIVATE_KEY_HOMO_BASE64: bindings.secret(),
       CUIT_ARCA: bindings.secret(),
       ARCA_ENVIRONMENT: bindings.text("HOMOLOGACION"),
-    },
+                                                                                    },
   }),
 }));
