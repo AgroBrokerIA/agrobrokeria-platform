@@ -12,12 +12,12 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_compra boolean;
-  v_venta boolean;
+  v_tipo text;
   v_min numeric;
   v_max numeric;
   v_prioridad integer;
-  v_marker constant text := 'AUTO_INTERESES_COMERCIALES';
+  v_intereses integer;
+  v_marker text;
   v_managed_id uuid;
 BEGIN
   IF p_empresa_id IS NULL OR p_producto_id IS NULL THEN
@@ -28,56 +28,68 @@ BEGIN
     hashtextextended(p_empresa_id::text || ':' || p_producto_id::text, 0)
   );
 
-  SELECT
-    COALESCE(bool_or(ic.tipo_operacion = 'COMPRA'), false),
-    COALESCE(bool_or(ic.tipo_operacion = 'VENTA'), false),
-    min(ic.cantidad_minima),
-    max(ic.cantidad_maxima),
-    max(COALESCE(ic.prioridad, 5))
-  INTO v_compra, v_venta, v_min, v_max, v_prioridad
-  FROM public.intereses_comerciales ic
-  WHERE ic.empresa_id = p_empresa_id
-    AND ic.producto_id = p_producto_id
-    AND ic.activo IS TRUE;
+  -- Remove the legacy combined projection, if an earlier bridge version created it.
+  DELETE FROM public.empresas_productos
+  WHERE empresa_id = p_empresa_id
+    AND producto_id = p_producto_id
+    AND observaciones = 'AUTO_INTERESES_COMERCIALES';
 
-  SELECT ep.id INTO v_managed_id
-  FROM public.empresas_productos ep
-  WHERE ep.empresa_id = p_empresa_id
-    AND ep.producto_id = p_producto_id
-    AND ep.observaciones = v_marker
-  ORDER BY ep.creado_en NULLS LAST, ep.id
-  LIMIT 1;
+  -- Keep purchase and sale preferences in separate bridge-owned rows. This
+  -- preserves independent quantity ranges and never overwrites manual rows.
+  FOREACH v_tipo IN ARRAY ARRAY['COMPRA', 'VENTA'] LOOP
+    v_marker := 'AUTO_INTERESES_COMERCIALES:' || v_tipo;
+    v_managed_id := NULL;
 
-  IF NOT v_compra AND NOT v_venta THEN
-    IF v_managed_id IS NOT NULL THEN
-      DELETE FROM public.empresas_productos WHERE id = v_managed_id;
+    SELECT
+      count(*)::integer,
+      min(ic.cantidad_minima),
+      max(ic.cantidad_maxima),
+      max(COALESCE(ic.prioridad, 5))
+    INTO v_intereses, v_min, v_max, v_prioridad
+    FROM public.intereses_comerciales ic
+    WHERE ic.empresa_id = p_empresa_id
+      AND ic.producto_id = p_producto_id
+      AND ic.tipo_operacion = v_tipo
+      AND ic.activo IS TRUE;
+
+    SELECT ep.id INTO v_managed_id
+    FROM public.empresas_productos ep
+    WHERE ep.empresa_id = p_empresa_id
+      AND ep.producto_id = p_producto_id
+      AND ep.observaciones = v_marker
+    ORDER BY ep.creado_en NULLS LAST, ep.id
+    LIMIT 1;
+
+    IF v_intereses = 0 THEN
+      DELETE FROM public.empresas_productos
+      WHERE empresa_id = p_empresa_id
+        AND producto_id = p_producto_id
+        AND observaciones = v_marker;
+      CONTINUE;
     END IF;
-    RETURN;
-  END IF;
 
-  -- Never overwrite a manually maintained capability row.
-  IF v_managed_id IS NULL AND EXISTS (
-    SELECT 1 FROM public.empresas_productos ep
-    WHERE ep.empresa_id = p_empresa_id AND ep.producto_id = p_producto_id
-  ) THEN
-    RETURN;
-  END IF;
+    IF v_managed_id IS NOT NULL THEN
+      UPDATE public.empresas_productos
+         SET compra = (v_tipo = 'COMPRA'),
+             venta = (v_tipo = 'VENTA'),
+             volumen_minimo = v_min,
+             volumen_maximo = v_max,
+             prioridad = COALESCE(v_prioridad, 5)
+       WHERE id = v_managed_id;
 
-  IF v_managed_id IS NOT NULL THEN
-    UPDATE public.empresas_productos
-       SET compra = v_compra,
-           venta = v_venta,
-           volumen_minimo = v_min,
-           volumen_maximo = v_max,
-           prioridad = COALESCE(v_prioridad, 5)
-     WHERE id = v_managed_id;
-  ELSE
-    INSERT INTO public.empresas_productos
-      (empresa_id, producto_id, compra, venta, volumen_minimo, volumen_maximo, prioridad, observaciones)
-    VALUES
-      (p_empresa_id, p_producto_id, v_compra, v_venta, v_min,
-       v_max, COALESCE(v_prioridad, 5), v_marker);
-  END IF;
+      DELETE FROM public.empresas_productos
+      WHERE empresa_id = p_empresa_id
+        AND producto_id = p_producto_id
+        AND observaciones = v_marker
+        AND id <> v_managed_id;
+    ELSE
+      INSERT INTO public.empresas_productos
+        (empresa_id, producto_id, compra, venta, volumen_minimo, volumen_maximo, prioridad, observaciones)
+      VALUES
+        (p_empresa_id, p_producto_id, v_tipo = 'COMPRA', v_tipo = 'VENTA',
+         v_min, v_max, COALESCE(v_prioridad, 5), v_marker);
+    END IF;
+  END LOOP;
 END;
 $$;
 
