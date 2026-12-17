@@ -19,7 +19,7 @@ export async function POST(request:NextRequest){
     const authorization=request.headers.get("authorization")||"";
     const token=authorization.match(/^Bearer\s+(.+)$/i)?.[1]||"";
     if(!token)return responseError("AUTH_REQUIRED",401);
-    const isServiceCall=token===serviceKey;
+    const isServiceCall=token===serviceKey|| (!!process.env.CRON_SECRET && token===process.env.CRON_SECRET);
     const admin=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
     const body=await request.json().catch(()=>({}));
     const verificationId=String(body?.verification_id||"");
