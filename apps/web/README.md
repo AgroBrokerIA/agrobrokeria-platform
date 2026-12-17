@@ -56,7 +56,7 @@ Configurar los secretos de runtime en Cloudflare, sin guardarlos en Git:
 
 - `CRON_SECRET`
 - `SUPABASE_SECRET_KEY` (o `SUPABASE_SERVICE_ROLE_KEY`)
-- `CUIT_ARCA` (nombre del secreto que ya está configurado en el Worker productivo; la aplicación también acepta `ARCA_CUIT` en entornos nuevos)
+- `CUIT_ARCA` (nombre del secreto que ya está configurado en el Worker productivo; la aplicación también acepta `CUIT_ARCA` (nombre ya configurado en el Worker productivo; el lector también admite `ARCA_CUIT`) en entornos nuevos)
 - `ARCA_CERTIFICATE_BASE64`
 - `ARCA_PRIVATE_KEY_BASE64`
 - `ARCA_CERTIFICATE_HOMO_BASE64`
