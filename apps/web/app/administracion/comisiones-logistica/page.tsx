@@ -135,7 +135,7 @@ export default function ComisionesLogisticaPage() {
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 900 }}>
               <thead>
                 <tr>
-                  {["Operación","Dadora / Transportista","Camiones","Flete total","Comisión","Referencia bancaria","Comprobante","Estado","Acción"].map(label => (
+                  {["Código de cierre","Dadora / Transportista","Camiones","Flete total","Comisión","Referencia bancaria","Comprobante","Estado","Acción"].map(label => (
                     <th key={label} style={{ textAlign: "left", padding: 9, borderBottom: "1px solid #ddd", fontSize: 11 }}>{label}</th>
                   ))}
                 </tr>
