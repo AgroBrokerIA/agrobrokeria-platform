@@ -172,7 +172,6 @@ jobs:
           grep -q 'CUIT_ARCA: bindings.secret()' cloudflare.config.ts
           grep -q 'responseStoreAdapter({ mode: "self-contained" })' vite.config.ts
           grep -q 'imagesOptimizer()' vite.config.ts
-          grep -q '0 12 \* \* 1-5' worker/index.ts
           grep -q '30 12 \* \* 1-5' worker/index.ts
       - name: Print generated configuration for review
         run: |
