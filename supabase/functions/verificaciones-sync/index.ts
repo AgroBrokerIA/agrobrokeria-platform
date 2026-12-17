@@ -20,11 +20,11 @@ function getPem(key:string):string {
 }
 function createTRA():string {
   const now=new Date(), expires=new Date(now.getTime()+10*60*1000);
-  const dest=environment()==="PRODUCCION"?"cn=wsaa,o=afip,c=ar,serialNumber=CUIT 33693450239":"cn=wsaahomo,o=afip,c=ar,serialNumber=CUIT 33693450239";
-  const cuit=Deno.env.get("ARCA_CUIT")||"";
+  // WSAA source/destination are optional; omit them to avoid stale DN values.
+  const cuit=(Deno.env.get("CUIT_ARCA")||(Deno.env.get("CUIT_ARCA")||Deno.env.get("ARCA_CUIT")||"").trim()).trim();
   if(!/^\d{11}$/.test(cuit))throw new Error("ARCA_CUIT_NO_CONFIGURADO");
   return `<?xml version="1.0" encoding="UTF-8"?>
-<loginTicketRequest version="1.0"><header><destination>${escapeXml(dest)}</destination><uniqueId>${Math.floor(Date.now()/1000)%4294967295}</uniqueId><generationTime>${now.toISOString()}</generationTime><expirationTime>${expires.toISOString()}</expirationTime></header><service>${PADRON_SERVICE}</service></loginTicketRequest>`;
+<loginTicketRequest version="1.0"><header><uniqueId>${Math.floor(Date.now()/1000)%4294967295}</uniqueId><generationTime>${now.toISOString()}</generationTime><expirationTime>${expires.toISOString()}</expirationTime></header><service>${PADRON_SERVICE}</service></loginTicketRequest>`;
 }
 function signTRA(tra:string,certPem:string,keyPem:string):string {
   const cert=forge.pki.certificateFromPem(certPem),key=forge.pki.privateKeyFromPem(keyPem);
@@ -39,7 +39,7 @@ function signTRA(tra:string,certPem:string,keyPem:string):string {
 }
 async function obtainTicket(cert:string,key:string) {
   const prod=environment()==="PRODUCCION";
-  const wsaa=prod?"https://wsaa.afip.gov.ar/ws/services/LoginCms":"https://wsaahomo.afip.gov.ar/ws/services/LoginCms";
+  const wsaa=prod?"https://wsaa.arca.gov.ar/ws/services/LoginCms":"https://wsaa.homo.arca.gov.ar/ws/services/LoginCms";
   const cms=signTRA(createTRA(),cert,key);
   const envelope=`<?xml version="1.0" encoding="UTF-8"?>
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:wsaa="http://wsaa.view.sua.dvadac.desein.afip.gov"><soapenv:Header/><soapenv:Body><wsaa:loginCms><wsaa:in0>${cms}</wsaa:in0></wsaa:loginCms></soapenv:Body></soapenv:Envelope>`;
@@ -54,8 +54,8 @@ async function obtainTicket(cert:string,key:string) {
 async function queryOfficialPadron(cuit:string,verificationId:string,actorToken:string) {
   const cert=getPem("ARCA_CERTIFICATE_BASE64")||getPem("ARCA_CERTIFICATE_PEM");
   const key=getPem("ARCA_PRIVATE_KEY_BASE64")||getPem("ARCA_PRIVATE_KEY_PEM");
-  if(!cert||!key||!Deno.env.get("ARCA_CUIT")) {
-    const proxyUrl=Deno.env.get("ARCA_PADRON_PROXY_URL")||"https://agrobrokeria-platform-agrobroker.vercel.app/api/arca/padron";
+  if(!cert||!key||!(Deno.env.get("CUIT_ARCA")||Deno.env.get("ARCA_CUIT"))) {
+    const proxyUrl="https://agrobrokeria.com.ar/api/arca/padron";
     const response=await fetch(proxyUrl,{
       method:"POST",
       headers:{Authorization:`Bearer ${actorToken}`,"Content-Type":"application/json"},
@@ -68,8 +68,8 @@ async function queryOfficialPadron(cuit:string,verificationId:string,actorToken:
   }
   const ticket=await obtainTicket(cert,key);
   const endpoint=environment()==="PRODUCCION"
-    ?"https://aws.afip.gov.ar/sr-padron/webservices/personaServiceA5"
-    :"https://awshomo.afip.gov.ar/sr-padron/webservices/personaServiceA5";
+    ?"https://aws.arca.gov.ar/sr-padron/webservices/personaServiceA5"
+    :"https://awshomo.arca.gov.ar/sr-padron/webservices/personaServiceA5";
   const soap=`<?xml version="1.0" encoding="UTF-8"?>
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:a5="${SOAP_NS}"><soapenv:Header/><soapenv:Body><a5:getPersona_v2><token>${escapeXml(ticket.token)}</token><sign>${escapeXml(ticket.sign)}</sign><cuitRepresentada>${escapeXml(Deno.env.get("ARCA_CUIT")||"")}</cuitRepresentada><idPersona>${cuit}</idPersona></a5:getPersona_v2></soapenv:Body></soapenv:Envelope>`;
   const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"text/xml; charset=utf-8",accept:"text/xml"},body:soap,signal:AbortSignal.timeout(25000)});
@@ -84,6 +84,33 @@ async function queryOfficialPadron(cuit:string,verificationId:string,actorToken:
   const monotributoBlock=tag(body,"datosMonotributo"),monotributoError=tag(body,"errorMonotributo")||null;
   const monotributoDetectado=!!monotributoBlock&&!monotributoError&&/(categoria|actividad|impuesto)/i.test(monotributoBlock);
   return {configured:true,found:true,estadoClave,tipoClave:tag(general,"tipoClave"),tipoPersona:tag(general,"tipoPersona"),impuestos,actividades,monotributoDetectado,monotributoInformado:!!monotributoBlock||!!monotributoError,monotributoError};
+}
+
+async function syncIdentityRequirement(sb:any,company:any,active:boolean,found:boolean,now:string) {
+  const companyType=String(company?.tipo_empresa||"").trim().toUpperCase();
+  if(!companyType)return;
+  const {data:requirement,error:requirementError}=await sb
+    .from("verificacion_requisitos_catalogo")
+    .select("id")
+    .eq("tipo_empresa",companyType)
+    .eq("codigo","IDENTIDAD_FISCAL")
+    .maybeSingle();
+  if(requirementError)throw requirementError;
+  if(!requirement)return;
+
+  const state=found?(active?"VERIFICADO":"RECHAZADO"):"PENDIENTE";
+  const observation=found
+    ?(active?"ARCA confirmó CUIT activo. Esta validación acredita identidad fiscal, no matrícula ni verificación integral de la empresa.":"ARCA devolvió un estado de clave distinto de ACTIVO; requiere revisión.")
+    :"ARCA no devolvió una constancia verificable para el CUIT consultado; requiere revisión.";
+  const {error}=await sb.from("empresas_verificacion_requisitos").upsert({
+    empresa_id:company.id,
+    requisito_id:requirement.id,
+    estado:state,
+    observaciones:observation,
+    verificado_at:found?now:null,
+    actualizado_at:now
+  },{onConflict:"empresa_id,requisito_id"});
+  if(error)throw error;
 }
 
 async function processArcaVerification(sb:any,verification:any,actorToken:string) {
@@ -114,7 +141,7 @@ async function processArcaVerification(sb:any,verification:any,actorToken:string
     :`ARCA informa estado de clave "${padron.estadoClave}". La empresa no se marca como verificada integralmente.`;
   const {error:updateError}=await sb.from("empresas_verificaciones").update({organismo:"ARCA",tipo_consulta:"ARCA_CUIT",estado:status,fecha_verificacion:now,observaciones:obs,fuente_oficial:"ARCA ws_sr_constancia_inscripcion",identificador_consulta:cuit,resultado:result,consultado_at:now,vencimiento_at:expiry}).eq("id",verification.id);
   if(updateError)throw updateError;
-  await syncIdentityRequirement(sb,company,active,now);
+  await syncIdentityRequirement(sb,company,active,padron.found,now);
   const {error:scheduleError}=await sb.from("verificaciones_programadas").upsert({empresa_id:company.id,organismo:"ARCA",proxima_consulta_at:expiry,frecuencia_dias:active?30:7,activa:true},{onConflict:"empresa_id,organismo"});
   if(scheduleError)throw scheduleError;
   return {id:verification.id,estado:status,detalle:obs,monotributo_detectado:padron.found?padron.monotributoDetectado:false,monotributo_informado:padron.found?padron.monotributoInformado:false};
@@ -130,14 +157,24 @@ Deno.serve(async(req:Request)=>{
     const supplied=req.headers.get("x-cron-secret")||bearerToken;
     const isCron=(!!secret&&(supplied===secret||bearerToken===secret))||bearerToken===serviceKey;
     const body=await req.json().catch(()=>({}));
-    let ownCompanyIds:string[]=[],isAdmin=false,actorToken=serviceKey;
+    let ownCompanyIds:string[]=[],isAdmin=false,actorToken=secret||serviceKey;
     if(!isCron){
       const token=authorization.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return json({error:"AUTH_REQUIRED"},401);
       const userClient=createClient(url,anonKey,{global:{headers:{Authorization:`Bearer ${token}`}}});
       const {data:{user},error:userError}=await userClient.auth.getUser(token);if(userError||!user)return json({error:"INVALID_SESSION"},401);
-      const {data:profile}=await sb.from("profiles").select("active_company_id,tipo_usuario").eq("id",user.id).maybeSingle();
-      isAdmin=/ADMIN|ADMINISTRADOR|SUPERADMIN/i.test(String(profile?.tipo_usuario||""));
-      if(!isAdmin&&profile?.active_company_id){const {data:maps}=await sb.from("company_empresa_map").select("empresa_id").eq("company_id",profile.active_company_id);ownCompanyIds=(maps||[]).map((m:any)=>String(m.empresa_id));}
+      const {data:platformAdmin,error:adminLookupError}=await sb.from("platform_admins").select("user_id").eq("user_id",user.id).maybeSingle();
+      if(adminLookupError)throw adminLookupError;
+      isAdmin=!!platformAdmin;
+
+      const {data:memberships,error:membershipError}=await sb.from("company_users").select("company_id").eq("profile_id",user.id).eq("activo",true).eq("rol","administrador");
+      if(membershipError)throw membershipError;
+      const companyIds=(memberships||[]).map((m:any)=>String(m.company_id)).filter(Boolean);
+      ownCompanyIds=[...companyIds];
+      if(companyIds.length){
+        const {data:maps,error:mapError}=await sb.from("company_empresa_map").select("empresa_id").in("company_id",companyIds);
+        if(mapError)throw mapError;
+        ownCompanyIds=[...new Set([...ownCompanyIds,...(maps||[]).map((m:any)=>String(m.empresa_id))])];
+      }
       if(!isAdmin&&ownCompanyIds.length===0)return json({error:"COMPANY_OWNERSHIP_NOT_CONFIRMED"},403);
       if(!body?.verification_id)return json({error:"VERIFICATION_ID_REQUIRED"},400);
     }

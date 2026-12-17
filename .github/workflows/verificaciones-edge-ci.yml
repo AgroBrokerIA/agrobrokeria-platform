@@ -1,0 +1,28 @@
+name: Verificaciones Edge Function checks
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/verificaciones-sync/**"
+      - ".github/workflows/verificaciones-edge-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/verificaciones-sync/**"
+      - ".github/workflows/verificaciones-edge-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    name: Typecheck verificaciones-sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Typecheck Edge Function
+        run: deno check supabase/functions/verificaciones-sync/index.ts
