@@ -92,3 +92,7 @@ Configurar también las variables y secretos del entorno Preview. Para probar es
 ### ARCA
 
 Mantener `ARCA_ENVIRONMENT=HOMOLOGACION` hasta completar las pruebas autenticadas de WSAA/WSFE/WSCPE y aprobar expresamente el cambio a producción. No emitir comprobantes reales durante las pruebas de migración.
+
+### Dominio canónico
+
+El dominio oficial es `agrobrokeria.com.ar`. El Worker redirige permanentemente los hosts heredados `agrobrokeria.online` y `www.agrobrokeria.online`, además de `www.agrobrokeria.com.ar`, al dominio canónico, conservando ruta y parámetros.
