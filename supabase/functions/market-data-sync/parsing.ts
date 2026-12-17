@@ -45,3 +45,19 @@ export function commodityCatalogName(name: string): string {
   const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
   return COMMODITY_CATALOG_ALIASES[key] ?? name;
 }
+
+export function normalizeBcrCommodityLabel(label: string): string | null {
+  const normalized = label
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (/^(TRIGO|WHEAT)(?:\b|\s*\/)/.test(normalized)) return "Trigo";
+  if (/^(MAIZ|CORN)(?:\b|\s*\/)/.test(normalized)) return "Maíz";
+  if (/^(SOJA|SOYBEANS?)(?:\b|\s*\/)/.test(normalized)) return "Soja";
+  if (/^(GIRASOL|SUNFLOWER)(?:\b|\s*\/)/.test(normalized)) return "Girasol";
+  if (/^(SORGO|SORG)(?:\b|\s*\/)/.test(normalized)) return "Sorgo";
+  return null;
+}
