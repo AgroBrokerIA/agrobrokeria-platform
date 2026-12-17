@@ -25,8 +25,8 @@ type Demanda = {
 
 type Oferta = {
   id: string;
-  transportista_id: string;
   empresa_transportista_id: string;
+  empresa_transportista: string;
   cantidad_camiones: number;
   ubicacion_actual: string;
   destino_solicitado: string | null;
@@ -174,10 +174,9 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
         setMiTransportista((ownTransportista as Transportista | null) || null);
       }
 
-      const [{ data: participantes }, { data: demandRows }, { data: offerRows }, { data: closureRows }, { data: tripRows }] = await Promise.all([
+      const [{ data: participantes }, { data: demandRows }, { data: closureRows }, { data: tripRows }] = await Promise.all([
         supabase.from("operacion_participantes").select("empresa_id,rol").eq("operacion_id", operacionId),
         supabase.from("demandas_logistica").select("id,empresa_dadora_id,operacion_id,cantidad_camiones_necesitados,origen_carga,destino_carga,tarifa_estimada_ars,fecha_requerida,tipo_carroceria,estado").eq("operacion_id", operacionId).in("estado", ["PUBLICADA", "PARCIAL"]).order("creado_at", { ascending: false }),
-        supabase.from("ofertas_logistica").select("id,transportista_id,empresa_transportista_id,cantidad_camiones,ubicacion_actual,destino_solicitado,fecha_disponibilidad,tipo_carroceria,estado").eq("estado", "PUBLICADA").order("creado_at", { ascending: false }),
         supabase.from("cierres_logistica").select("*").eq("operacion_id", operacionId).order("fecha_cierre", { ascending: false }),
         supabase.from("viajes").select("id,cierre_logistica_id").eq("operacion_id", operacionId),
       ]);
@@ -195,16 +194,6 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
         setEmpresaDadoraNombre("");
       }
 
-      const offerData = (offerRows || []) as Oferta[];
-      const offerIds = [...new Set(offerData.map(row => row.transportista_id))];
-      let transportistaRows: Transportista[] = [];
-      if (offerIds.length) {
-        const { data: tRows } = await supabase.from("transportistas").select("id,profile_id,empresa_id,verificacion_estado,activo").in("id", offerIds);
-        transportistaRows = (tRows || []) as Transportista[];
-      }
-      const validTransportistaIds = new Set(transportistaRows.filter(row => row.verificacion_estado === "VERIFICADO" && row.activo === true).map(row => row.id));
-      const validOffers = offerData.filter(row => validTransportistaIds.has(row.transportista_id));
-      setOfertas(validOffers);
       const demandData = (demandRows || []) as Demanda[];
       setDemandas(demandData);
       const closures = (closureRows || []) as Cierre[];
@@ -213,7 +202,6 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       const ids = [...new Set([
         ...participantIds,
         ...demandData.map(row => row.empresa_dadora_id),
-        ...validOffers.map(row => row.empresa_transportista_id),
         ...closures.flatMap(row => [row.empresa_dadora_id, row.empresa_transportista_id]),
       ])];
       if (ids.length) {
@@ -238,7 +226,6 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       onCanCreateTrips(habilitado);
 
       setDemandaSeleccionada(current => demandData.some(row => row.id === current) ? current : (demandData[0]?.id || ""));
-      setOfertaSeleccionada(current => validOffers.some(row => row.id === current) ? current : (validOffers[0]?.id || ""));
     } catch (err) {
       onCanCreateTrips(false);
       setError(err instanceof Error ? err.message : "No se pudo cargar el circuito de fletes.");
@@ -248,6 +235,32 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
   }, [operacionId, onCanCreateTrips]);
 
   useEffect(() => { void cargar(); }, [cargar]);
+
+  const cargarOfertas = useCallback(async (demandaId: string) => {
+    if (!demandaId) {
+      setOfertas([]);
+      setOfertaSeleccionada("");
+      return;
+    }
+    const { data, error: rpcError } = await supabase.rpc("listar_ofertas_logistica_para_demanda", { p_demanda_id: demandaId });
+    if (rpcError) {
+      setOfertas([]);
+      setOfertaSeleccionada("");
+      setError(rpcError.message);
+      return;
+    }
+    const rows = (data || []) as Oferta[];
+    setOfertas(rows);
+    setOfertaSeleccionada(current => rows.some(row => row.id === current) ? current : (rows[0]?.id || ""));
+  }, []);
+
+  useEffect(() => {
+    if (demandaSeleccionada) void cargarOfertas(demandaSeleccionada);
+    else {
+      setOfertas([]);
+      setOfertaSeleccionada("");
+    }
+  }, [demandaSeleccionada, cargarOfertas]);
 
   const demandaActual = useMemo(() => demandas.find(row => row.id === demandaSeleccionada) || null, [demandas, demandaSeleccionada]);
   const ofertaActual = useMemo(() => ofertas.find(row => row.id === ofertaSeleccionada) || null, [ofertas, ofertaSeleccionada]);
@@ -305,6 +318,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       if (insertError) throw insertError;
       setNotice("Disponibilidad de transporte publicada.");
       setCantidadOferta("1"); setUbicacionOferta(""); setDestinoOferta(""); setFechaOferta(""); setObservacionesOferta("");
+      if (demandaSeleccionada) await cargarOfertas(demandaSeleccionada);
       await cargar();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo publicar la oferta.");
@@ -464,7 +478,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
           {ofertas.filter(o => o.empresa_transportista_id !== demandaActual.empresa_dadora_id).map(o => (
             <label key={o.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 9, border: "1px solid #e2e8f0", borderRadius: 8, fontSize: 12 }}>
               <input type="radio" name={"oferta-" + operacionId} checked={ofertaSeleccionada === o.id} onChange={() => setOfertaSeleccionada(o.id)} />
-              <span><strong>{empresaNombres[o.empresa_transportista_id] || "Transportista verificado"}</strong><br />{o.cantidad_camiones} camión(es) · {o.ubicacion_actual}{o.destino_solicitado ? " → " + o.destino_solicitado : ""} · Disponible: {o.fecha_disponibilidad} · {o.tipo_carroceria}</span>
+              <span><strong>{o.empresa_transportista || "Transportista verificado"}</strong><br />{o.cantidad_camiones} camión(es) · {o.ubicacion_actual}{o.destino_solicitado ? " → " + o.destino_solicitado : ""} · Disponible: {o.fecha_disponibilidad} · {o.tipo_carroceria}</span>
             </label>
           ))}
           {ofertaActual && ofertaActual.empresa_transportista_id !== demandaActual.empresa_dadora_id && (
