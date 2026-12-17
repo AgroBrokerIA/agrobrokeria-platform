@@ -400,7 +400,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
           <div key={cierre.id} style={{ display: "grid", gap: 8, padding: 12, border: "1px solid #dbe4ee", borderRadius: 10, background: "#f8fafc" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <div>
-                <div style={{ fontWeight: 800, fontSize: 13 }}>{cierre.codigo_operacion}</div>
+                <div style={{ fontWeight: 800, fontSize: 13 }}>Cierre: {cierre.codigo_operacion}</div>
                 <div style={{ fontSize: 11, color: "#64748b" }}>{empresaNombres[cierre.empresa_dadora_id] || "Dador"} → {empresaNombres[cierre.empresa_transportista_id] || "Transportista"}</div>
               </div>
               <span style={{ fontSize: 11, fontWeight: 800, color: cierre.estado_pago_comision_logistica === "aprobado" ? "#166534" : "#92400e" }}>{estadoPagoLabel(cierre.estado_pago_comision_logistica)}</span>
