@@ -69,3 +69,10 @@ export function classifyOrientativePosition(context: string): "DISPONIBLE" | "FU
   if (/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|futuro)\b|\b\d{1,2}\/\d{1,2}\b/i.test(value)) return "FUTURO";
   return "SIN_POSICION";
 }
+
+export type MarketSyncStatus = "ERROR" | "NO_DATA" | "PARTIAL" | "SUCCESS";
+
+export function deriveMarketSyncStatus(recordsSeen: number, warningCount: number): MarketSyncStatus {
+  if (recordsSeen <= 0) return warningCount > 0 ? "ERROR" : "NO_DATA";
+  return warningCount > 0 ? "PARTIAL" : "SUCCESS";
+}
