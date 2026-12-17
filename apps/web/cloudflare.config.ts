@@ -29,6 +29,6 @@ export default defineConfig(({ isPreview }) => ({
       CUIT_ARCA: bindings.secret(),
       ARCA_ENVIRONMENT: bindings.text("HOMOLOGACION"),
       WORKER_SELF_REFERENCE: isPreview ? false : bindings.worker({ worker: "agrobrokeria-platform" }),
-                                                                                    },
+    },
   }),
 }));
