@@ -17,7 +17,7 @@ export async function POST(request:NextRequest){
     if(!url||!anon||!serviceKey)return responseError("SUPABASE_SERVER_KEYS_NOT_CONFIGURED",503);
 
     const authorization=request.headers.get("authorization")||"";
-    const token=authorization.match(/^Bearer\\s+(.+)$/i)?.[1]||"";
+    const token=authorization.match(/^Bearer\s+(.+)$/i)?.[1]||"";
     if(!token)return responseError("AUTH_REQUIRED",401);
     const isServiceCall=token===serviceKey;
     const admin=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
