@@ -488,12 +488,12 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
               </label>
               {total > 0 && cantidadCierre > 0 && <div style={{ padding: 9, borderRadius: 8, background: "#f8fafc", fontSize: 12 }}>
                 <div>Flete por camión: <strong>{money(fletePorCamion)}</strong></div>
-                <div>Comisión logística vigente: <strong>1%</strong></div>
+                <div>Comisión logística configurada por el sistema: <strong>1%</strong></div>
                 <div>Comisión por camión: <strong>{money(comisionPorCamion)}</strong></div>
                 <div>Comisión total a transferir: <strong>{money(comisionTotal)}</strong></div>
                 <div style={{ marginTop: 4, color: "#64748b", fontSize: 10 }}>El cierre reserva los camiones. La asignación queda bloqueada hasta que Administración concilie el comprobante bancario.</div>
               </div>}
-              <button type="button" disabled={saving || !total || total <= 0} style={primary} onClick={() => void cerrarFlete()}>Cerrar flete y generar comisión</button>
+              <button type="button" disabled={saving || !total || total <= 0} style={primary} onClick={() => void cerrarFlete()}>Cerrar flete y generar comisión (1%)</button>
             </div>
           )}
         </div>
