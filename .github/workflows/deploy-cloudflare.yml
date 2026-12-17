@@ -1,0 +1,70 @@
+name: Deploy AgroBrokerIA to Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+      - ".github/workflows/deploy-cloudflare.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: agrobrokeria-cloudflare-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy production Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: "0e423e4533c621daf0ae211b45603638"
+      NEXT_PUBLIC_SUPABASE_URL: "https://hlviozkqskdhdaykgtis.supabase.co"
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_BhyO13dKEl8i4ZnH0ONSrg_hIUUTh_l"
+      CI: "true"
+      CF_NO_OSC_PROGRESS: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Verify Cloudflare deployment credentials
+        shell: bash
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing repository Actions secret CLOUDFLARE_API_TOKEN. Add a Cloudflare API token with Workers Scripts:Edit permission."
+            exit 1
+          fi
+
+      - name: Install production dependencies
+        run: npm ci
+
+      - name: Deploy production Worker
+        run: npm run deploy:vinext
+
+      - name: Verify official domain and legacy redirects
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 https://agrobrokeria.com.ar/)"
+          if [ "$status" -lt 200 ] || [ "$status" -ge 400 ]; then
+            echo "::error::Official domain returned HTTP $status"
+            exit 1
+          fi
+          headers="$(curl -sSI --max-time 30 https://agrobrokeria.online/)"
+          printf '%s\n' "$headers" | grep -Eiq '^HTTP/[^ ]+ 308'
+          printf '%s\n' "$headers" | grep -Eiq '^location: https://agrobrokeria.com.ar/'
