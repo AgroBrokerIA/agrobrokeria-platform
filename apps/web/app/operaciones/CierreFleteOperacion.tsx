@@ -170,7 +170,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
           const { data: mapped } = await supabase.from("company_empresa_map").select("empresa_id").eq("company_id", profile.active_company_id).eq("verified", true);
           mappedIds = (mapped || []).map((row: any) => String(row.empresa_id));
         }
-        const { data: ownTransportista } = await supabase.from("transportistas").select("id,profile_id,empresa_id,verificacion_estado,activo").eq("profile_id", uid).maybeSingle();
+        const { data: ownTransportista } = await supabase.from("transportistas").select("id,profile_id,empresa_id,verificacion_estado,activo").eq("profile_id", uid).order("creado_en", { ascending: false }).limit(1).maybeSingle();
         setMiTransportista((ownTransportista as Transportista | null) || null);
       }
 
