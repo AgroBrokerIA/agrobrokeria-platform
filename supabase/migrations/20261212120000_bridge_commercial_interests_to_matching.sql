@@ -129,5 +129,27 @@ ON public.intereses_comerciales
 FOR EACH ROW
 EXECUTE FUNCTION public.trg_recalcular_capacidad_producto_desde_intereses();
 
+
+-- One active commercial preference per company, product and operation.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_intereses_comerciales_empresa_producto_tipo
+  ON public.intereses_comerciales (empresa_id, producto_id, tipo_operacion);
+
+-- When a bridge row coexists with a manually maintained capability row, use the
+-- explicit commercial interest for quantity scoring without mutating manual data.
+DO $
+DECLARE
+  v_definition text;
+  v_old text := 'order by ep.prioridad desc nulls last limit 1;';
+  v_new text := 'order by case when ep.observaciones like ''AUTO_INTERESES_COMERCIALES:%'' then 1 else 0 end desc, ep.prioridad desc nulls last limit 1;';
+BEGIN
+  v_definition := pg_get_functiondef('public.calcular_smart_matches(uuid)'::regprocedure);
+  IF position(v_old in v_definition) = 0 THEN
+    RAISE EXCEPTION 'SMART_MATCH_PREFERENCE_ORDER_ANCHOR_NOT_FOUND';
+  END IF;
+  v_definition := replace(v_definition, v_old, v_new);
+  EXECUTE v_definition;
+END;
+$;
+
 COMMENT ON FUNCTION public.recalcular_capacidad_producto_desde_intereses(uuid, integer) IS
   'Maintains separate buy/sell empresas_productos projections from active interests; preserves manual capability rows.';
