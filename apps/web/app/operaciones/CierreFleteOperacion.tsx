@@ -246,6 +246,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       setOfertaSeleccionada("");
       return;
     }
+    setError("");
     const { data, error: rpcError } = await supabase.rpc("listar_ofertas_logistica_para_demanda", { p_demanda_id: demandaId });
     if (rpcError) {
       setOfertas([]);
