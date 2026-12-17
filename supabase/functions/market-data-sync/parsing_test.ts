@@ -5,6 +5,7 @@ import {
   commodityCatalogName,
   parseStrictDayFirstDate,
   normalizeBcrCommodityLabel,
+  classifyOrientativePosition,
 } from "./parsing.ts";
 
 Deno.test("parses report date and USD currency", () => {
@@ -78,6 +79,21 @@ Deno.test("normalizes bilingual BCR labels including barley", () => {
   for (const [input, expected] of cases) {
     if (normalizeBcrCommodityLabel(input) !== expected) {
       throw new Error("commodity label not normalized: " + input);
+    }
+  }
+});
+
+Deno.test("classifies BCP orientative delivery terms per quote", () => {
+  const cases: Array<[string, string]> = [
+    ["(entrega inmediata)/", "DISPONIBLE"],
+    ["disp/", "DISPONIBLE"],
+    ["dic/", "FUTURO"],
+    ["ene-feb-mar", "FUTURO"],
+    ["", "SIN_POSICION"],
+  ];
+  for (const [input, expected] of cases) {
+    if (classifyOrientativePosition(input) !== expected) {
+      throw new Error("unexpected position for: " + input);
     }
   }
 });
