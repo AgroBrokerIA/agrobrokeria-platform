@@ -126,11 +126,9 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
   const [userId, setUserId] = useState("");
   const [empresaDadoraId, setEmpresaDadoraId] = useState("");
   const [empresaDadoraNombre, setEmpresaDadoraNombre] = useState("");
-  const [empresaIdsUsuario, setEmpresaIdsUsuario] = useState<string[]>([]);
   const [demandas, setDemandas] = useState<Demanda[]>([]);
   const [ofertas, setOfertas] = useState<Oferta[]>([]);
   const [cierres, setCierres] = useState<Cierre[]>([]);
-  const [transportistas, setTransportistas] = useState<Transportista[]>([]);
   const [empresaNombres, setEmpresaNombres] = useState<Record<string, string>>({});
   const [miTransportista, setMiTransportista] = useState<Transportista | null>(null);
   const [viajesPorCierre, setViajesPorCierre] = useState<Record<string, number>>({});
@@ -154,7 +152,6 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
   const [demandaSeleccionada, setDemandaSeleccionada] = useState("");
   const [ofertaSeleccionada, setOfertaSeleccionada] = useState("");
   const [fleteTotal, setFleteTotal] = useState("");
-  const [comprobanteCierre, setComprobanteCierre] = useState("");
   const [referenciaPago, setReferenciaPago] = useState("");
 
   const cargar = useCallback(async () => {
@@ -176,7 +173,6 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
         const { data: ownTransportista } = await supabase.from("transportistas").select("id,profile_id,empresa_id,verificacion_estado,activo").eq("profile_id", uid).maybeSingle();
         setMiTransportista((ownTransportista as Transportista | null) || null);
       }
-      setEmpresaIdsUsuario(mappedIds);
 
       const [{ data: participantes }, { data: demandRows }, { data: offerRows }, { data: closureRows }, { data: tripRows }] = await Promise.all([
         supabase.from("operacion_participantes").select("empresa_id,rol").eq("operacion_id", operacionId),
@@ -206,7 +202,6 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
         const { data: tRows } = await supabase.from("transportistas").select("id,profile_id,empresa_id,verificacion_estado,activo").in("id", offerIds);
         transportistaRows = (tRows || []) as Transportista[];
       }
-      setTransportistas(transportistaRows);
       const validTransportistaIds = new Set(transportistaRows.filter(row => row.verificacion_estado === "VERIFICADO" && row.activo === true).map(row => row.id));
       const validOffers = offerData.filter(row => validTransportistaIds.has(row.transportista_id));
       setOfertas(validOffers);
@@ -242,15 +237,15 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       );
       onCanCreateTrips(habilitado);
 
-      if (demandData.length && !demandaSeleccionada) setDemandaSeleccionada(demandData[0].id);
-      if (validOffers.length && !ofertaSeleccionada) setOfertaSeleccionada(validOffers[0].id);
+      setDemandaSeleccionada(current => demandData.some(row => row.id === current) ? current : (demandData[0]?.id || ""));
+      setOfertaSeleccionada(current => validOffers.some(row => row.id === current) ? current : (validOffers[0]?.id || ""));
     } catch (err) {
       onCanCreateTrips(false);
       setError(err instanceof Error ? err.message : "No se pudo cargar el circuito de fletes.");
     } finally {
       setLoading(false);
     }
-  }, [operacionId, onCanCreateTrips, demandaSeleccionada, ofertaSeleccionada]);
+  }, [operacionId, onCanCreateTrips]);
 
   useEffect(() => { void cargar(); }, [cargar]);
 
