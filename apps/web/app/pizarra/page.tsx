@@ -21,26 +21,41 @@ const MARKET_OPTIONS=[
 
 export default function PizarraPage(){
  const[quotes,setQuotes]=useState<Quote[]>([]),[codes,setCodes]=useState<Record<string,string>>({}),[productNames,setProductNames]=useState<Record<string,string>>({}),[productCategories,setProductCategories]=useState<Record<string,string>>({}),[loading,setLoading]=useState(true),[syncing,setSyncing]=useState(false),[error,setError]=useState(""),[syncMsg,setSyncMsg]=useState(""),[boardTab,setBoardTab]=useState("Granos"),[range,setRange]=useState("1D"),[compare,setCompare]=useState("SOJA"),[detail,setDetail]=useState<Quote|null>(null),[market,setMarket]=useState("ROSARIO"),[productFilter,setProductFilter]=useState("ALL"),[priceType,setPriceType]=useState("ALL");
+ async function fetchAllMarketQuotes(marketAliases:string[]){
+  const pageSize=1000;
+  const all:Quote[]=[];
+  for(let from=0;;from+=pageSize){
+   const{data,error}=await supabase.from("market_quotes").select("id,price,currency,unit,price_type,market_date,obtained_at,variation,previous_value,position,freshness,commodity_id,product_id,market,port,payload").in("market",marketAliases).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).order("id",{ascending:true}).range(from,from+pageSize-1);
+   if(error)return{data:all,error};
+   const batch=(data||[]) as Quote[];
+   all.push(...batch);
+   if(batch.length<pageSize)break;
+  }
+  return{data:all,error:null};
+ }
  async function load(marketValue=market){
   setLoading(true);setError("");
   const marketOption=MARKET_OPTIONS.find(x=>x.value===marketValue)||MARKET_OPTIONS[0];
   const marketAliases=Array.from(new Set([marketValue,...marketOption.aliases]));
   const[q,c,catalog]=await Promise.all([
-   supabase.from("market_quotes").select("id,price,currency,unit,price_type,market_date,obtained_at,variation,previous_value,position,freshness,commodity_id,product_id,market,port,payload").in("market",marketAliases).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(300),
+   fetchAllMarketQuotes(marketAliases),
    supabase.from("commodities").select("id,codigo"),
    supabase.from("productos").select("id,codigo,nombre,categoria").eq("activo",true)
   ]);
-  if(q.error||c.error)setError(q.error?.message||c.error?.message||"No se pudo cargar la pizarra.");
+  if(q.error||c.error||catalog.error)setError(q.error?.message||c.error?.message||catalog.error?.message||"No se pudo cargar la pizarra.");
   setQuotes((q.data||[]) as Quote[]);setCodes(Object.fromEntries((c.data||[]).map((x:any)=>[x.id,String(x.codigo).toUpperCase()])));setProductNames(Object.fromEntries((catalog.data||[]).map((x:any)=>[String(x.id),x.nombre] )));setProductCategories(Object.fromEntries((catalog.data||[]).map((x:any)=>[String(x.id),x.categoria||""])));setLoading(false);
  }
  useEffect(()=>{void load()},[]);
+ const [clockNow,setClockNow]=useState<number|null>(null);
+ useEffect(()=>{const tick=()=>setClockNow(Date.now());tick();const timer=window.setInterval(tick,60000);return()=>window.clearInterval(timer)},[]);
+
  async function sync(){
   setSyncing(true);setSyncMsg("");setError("");
   try{const{data:{session}}=await supabase.auth.getSession();if(!session)throw new Error("Necesitás iniciar sesión.");
    const{data:j,error:invokeError}=await supabase.functions.invoke("market-data-sync");
    if(invokeError)throw new Error(invokeError.message||"No se pudo actualizar BCR/CAC.");
    if(!j?.ok)throw new Error(j?.error||"No se pudo actualizar BCR/CAC.");
-   setSyncMsg("Pizarra actualizada desde BCR/CAC, Bahía Blanca, Buenos Aires, Córdoba, Chicago y MATba Rofex. El histórico fue conservado.");await load();
+   const warnings=[...(Array.isArray(j?.source_warnings)?j.source_warnings:[]),...(Array.isArray(j?.chicago_warnings)?j.chicago_warnings:[])].filter(Boolean);const partial=j?.status==="PARTIAL"||warnings.length>0;setSyncMsg(partial?`Actualización parcial: ${Number(j?.records_saved||0)} cotizaciones guardadas. Fuentes pendientes: ${warnings.join("; ")||"ver registro de sincronización"}. No se reemplazó el histórico.`:`Actualización completada: ${Number(j?.records_saved||0)} cotizaciones guardadas. Histórico conservado.`);await load();
   }catch(e){setError(e instanceof Error?e.message:"Error de actualización.")}finally{setSyncing(false)}
  }
  const payloadCodeFor=(q:Quote)=>{
@@ -65,9 +80,11 @@ export default function PizarraPage(){
   if(raw.includes("ARROZ"))return "ARROZ";
   return "";
  };
- const codeFor=(q:Quote)=>codes[q.commodity_id||""]||productNames[String(q.product_id||"")]||payloadCodeFor(q)||q.product_id?.toString()||q.commodity_id||"OTRO";
+ const chicagoSymbolCodes:Record<string,string>={"ZS=F":"SOJA","ZC=F":"MAIZ","ZW=F":"TRIGO","ZM=F":"HARINA_SOJA","ZL=F":"ACEITE_SOJA","ZO=F":"AVENA"};
+ const symbolCodeFor=(q:Quote)=>chicagoSymbolCodes[String(q.payload?.symbol||q.payload?.contract||"").trim().toUpperCase()]||"";
+ const codeFor=(q:Quote)=>codes[q.commodity_id||""]||productNames[String(q.product_id||"")]||payloadCodeFor(q)||symbolCodeFor(q)||q.product_id?.toString()||q.commodity_id||"OTRO";
  const categoryFor=(q:Quote)=>(productCategories[String(q.product_id||"")]||"").trim().toLowerCase();
- const commodityCodeFor=(q:Quote)=>String(codes[q.commodity_id||""]||payloadCodeFor(q)||"").trim().toUpperCase();
+ const commodityCodeFor=(q:Quote)=>String(codes[q.commodity_id||""]||payloadCodeFor(q)||symbolCodeFor(q)||"").trim().toUpperCase();
  const sourceLabelFor=(q:Quote)=>{
   const labels:string[]=[];
   if(q.payload?.secondary_source===true)labels.push("Referencia secundaria BCCBA");
@@ -75,7 +92,7 @@ export default function PizarraPage(){
   return labels.length?labels.join(" · "):q.market||q.port||"Fuente BCR/CAC";
  };
  const productLabelFor=(q:Quote)=>productNames[String(q.product_id||"")]||({
-  ACEITE_SOJA:"Aceite de soja",ACEITE_GIRASOL:"Aceite de girasol",HARINA_SOJA:"Harina de soja",
+  ACEITE_SOJA:"Aceite de soja",ACEITE_GIRASOL:"Aceite de girasol",HARINA_SOJA:"Harina de soja",AVENA:"Avena (CBOT)",
   HARINA_GIRASOL:"Harina de girasol",PELLETS_SOJA:"Pellets de soja",EXPELLER_SOJA:"Expeller de soja",
   AFRECHILLO_TRIGO:"Afrechillo de trigo",SOJA:"Soja",MAIZ:"Maíz",TRIGO:"Trigo",GIRASOL:"Girasol",SORGO:"Sorgo"
  } as Record<string,string>)[commodityCodeFor(q)]||String(q.payload?.product||q.payload?.commodity||codeFor(q));
@@ -94,7 +111,7 @@ export default function PizarraPage(){
  const latest=useMemo(()=>{const m=new Map<string,Quote>();for(const q of filteredQuotes){const code=codeFor(q);if(!m.has(code))m.set(code,q)}return m},[filteredQuotes,codes,productNames]);
  const wanted=useMemo(()=>Array.from(new Set(filteredQuotes.map(codeFor))),[filteredQuotes,codes,productNames]);
  const rows:Row[]=wanted.map(code=>({code,name:latest.get(code)?productLabelFor(latest.get(code)!):code,q:latest.get(code)}));
- const up=rows.filter(r=>(r.q?.variation||0)>0).length,down=rows.filter(r=>(r.q?.variation||0)<0).length,flat=rows.filter(r=>r.q?.variation===0).length,volume=filteredQuotes.length; const statsFor=(code:string)=>{const hs=filteredQuotes.filter(q=>codeFor(q)===code&&q.price!=null);const prices=hs.map(q=>Number(q.price));const latestDate=hs[0]?.market_date;const day=latestDate?hs.filter(q=>q.market_date===latestDate):hs;const dayPrices=day.map(q=>Number(q.price)).filter(Number.isFinite);return {open:day.at(-1)?.price??null,min:dayPrices.length?Math.min(...dayPrices):null,max:dayPrices.length?Math.max(...dayPrices):null};};
+ const up=rows.filter(r=>(r.q?.variation||0)>0).length,down=rows.filter(r=>(r.q?.variation||0)<0).length,flat=rows.filter(r=>r.q?.variation===0).length,volume=filteredQuotes.length; const statsFor=(code:string)=>{const payload=(latest.get(code)?.payload||{}) as Record<string,unknown>;const numeric=(key:string)=>typeof payload[key]==="number"&&Number.isFinite(payload[key])?Number(payload[key]):null;return {open:numeric("open"),min:numeric("low"),max:numeric("high")};};
  const compareCodes=wanted.slice(0,4);
  const compareSelectedCode=compareCodes.includes(compare)?compare:(compareCodes.includes(productFilter)?productFilter:(compareCodes[0]||""));
  const rangeDays:Record<string,number>={"1D":1,"1S":7,"1M":30,"3M":90,"1A":365};
@@ -104,7 +121,7 @@ export default function PizarraPage(){
  const soja=chartHistory.filter(q=>codeFor(q)===compareSelectedCode).slice().sort((a,b)=>a.market_date.localeCompare(b.market_date)||a.obtained_at.localeCompare(b.obtained_at));
  const compareSeries=compareCodes.map(code=>({code,points:chartHistory.filter(q=>codeFor(q)===code).slice().sort((a,b)=>a.market_date.localeCompare(b.market_date)||a.obtained_at.localeCompare(b.obtained_at)).slice(-20)}));
  return <main className="board-reference">
-  <header className="board-head"><div><h1>Pizarra de granos</h1><p>Cotizaciones de bolsas locales e internacionales · histórico conservado</p></div><div className="board-head-right"><span><i/> Datos de mercado</span><span>◷ {new Date().toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})} (GMT-3)</span><small>{selectedMarket.label}</small><a className="board-source" href={selectedMarket.url} target="_blank" rel="noreferrer">↗ &nbsp; Ver fuente oficial</a></div></header>
+  <header className="board-head"><div><h1>Pizarra de granos</h1><p>Cotizaciones de bolsas locales e internacionales · histórico conservado</p></div><div className="board-head-right"><span><i/> Datos de mercado</span><span>◷ {clockNow===null?"—":new Date(clockNow).toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})} (GMT-3)</span><small>{selectedMarket.label}</small><a className="board-source" href={selectedMarket.url} target="_blank" rel="noreferrer">↗ &nbsp; Ver fuente oficial</a></div></header>
   {error&&<div className="module-alert module-alert-error">{error}</div>}{syncMsg&&<div className="module-alert">{syncMsg}</div>}
   <div className="board-toolbar"><nav>{["Granos","Aceites","Harinas","Subproductos"].map(x=><button className={boardTab===x?"active":""} onClick={()=>setBoardTab(x)} key={x}>{x}</button>)}</nav><span>Última actualización: {filteredQuotes[0]?.obtained_at?new Date(filteredQuotes[0].obtained_at).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"}):"Sin sincronización"}</span><button className="board-refresh" onClick={sync} disabled={syncing}>⟳ &nbsp;{syncing?"Actualizando…":"Actualizar"}</button></div>
   <section className="board-layout">
