@@ -1,5 +1,5 @@
 import { parseHTML } from "npm:linkedom@0.18.12";
-import { commodityCatalogName, currencyFromOrientativeMarker, extractOrientativeCurrencyMatches, parseOrientativeReportHeader, parseStrictDayFirstDate, normalizeBcrCommodityLabel } from "./parsing.ts";
+import { commodityCatalogName, currencyFromOrientativeMarker, extractOrientativeCurrencyMatches, parseOrientativeReportHeader, parseStrictDayFirstDate, normalizeBcrCommodityLabel, classifyOrientativePosition } from "./parsing.ts";
 import DOMMatrixPolyfill from "npm:@thednp/dommatrix@2.0.12";
 (globalThis as any).DOMMatrix=DOMMatrixPolyfill;
 (globalThis as any).process=undefined;
@@ -120,18 +120,12 @@ async function parseBahiaOrientatives(body:string,runId:string){
    const currencyMatches=extractOrientativeCurrencyMatches(detail);
    if(!currencyMatches.length)continue;
    const id=await commodityId(commodity);
-   let previousMatchEnd=0;
    for(let q=0;q<currencyMatches.length;q++){
     const match=currencyMatches[q],raw=match[2].replace(/\s/g,"");const rangeValues=raw.split("-").map(part=>Number(part.replace(/\./g,"").replace(",","."))).filter(Number.isFinite);const value=rangeValues.length?Math.min(...rangeValues):NaN;const rangeHigh=rangeValues.length>1?Math.max(...rangeValues):null;
-    const segmentBefore=detail.slice(previousMatchEnd,match.index!).trim();
     const nextStart=q+1<currencyMatches.length?currencyMatches[q+1].index!:detail.length;
     const deliveryTerms=detail.slice(match.index!+match[0].length,nextStart).trim();
-    previousMatchEnd=match.index!+match[0].length;
     if(!Number.isFinite(value)||value<=0)continue;
-    const positionContext=segmentBefore+" "+deliveryTerms;
-    const future=/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|futuro)\b|\b\d{1,2}\/\d{1,2}\b/i.test(positionContext);
-    const available=/\b(disp|disponible)\b|entrega\s+inmediata|c\/desc/i.test(positionContext);
-    const position=available?"DISPONIBLE":future?"FUTURO":"SIN_POSICION";
+     const position=classifyOrientativePosition(deliveryTerms);
     const currency=currencyFromOrientativeMarker(match[1]);
     saved+=await save({source:"Bolsa de Cereales y Productos de Bahía Blanca - Precios Orientativos",source_reference:pdfUrl,market_date:reportDate,published_at:null,commodity_id:id,product_id:null,variety:null,position,market:"BAHIA_BLANCA",port:localityName,price_type:"PRECIO_ORIENTATIVO",price:value,currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:commodity,locality:localityName,position,raw_value:raw,raw_line:line,raw_detail:detail,range_high:rangeHigh,delivery_terms:deliveryTerms.slice(0,80),report_pdf:pdfUrl,run_id:runId,secondary_source:false}});
    }
