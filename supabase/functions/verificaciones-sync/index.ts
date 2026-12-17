@@ -86,6 +86,33 @@ async function queryOfficialPadron(cuit:string,verificationId:string,actorToken:
   return {configured:true,found:true,estadoClave,tipoClave:tag(general,"tipoClave"),tipoPersona:tag(general,"tipoPersona"),impuestos,actividades,monotributoDetectado,monotributoInformado:!!monotributoBlock||!!monotributoError,monotributoError};
 }
 
+async function syncIdentityRequirement(sb:any,company:any,active:boolean,found:boolean,now:string) {
+  const companyType=String(company?.tipo_empresa||"").trim().toUpperCase();
+  if(!companyType)return;
+  const {data:requirement,error:requirementError}=await sb
+    .from("verificacion_requisitos_catalogo")
+    .select("id")
+    .eq("tipo_empresa",companyType)
+    .eq("codigo","IDENTIDAD_FISCAL")
+    .maybeSingle();
+  if(requirementError)throw requirementError;
+  if(!requirement)return;
+
+  const state=found?(active?"VERIFICADO":"RECHAZADO"):"PENDIENTE";
+  const observation=found
+    ?(active?"ARCA confirmó CUIT activo. Esta validación acredita identidad fiscal, no matrícula ni verificación integral de la empresa.":"ARCA devolvió un estado de clave distinto de ACTIVO; requiere revisión.")
+    :"ARCA no devolvió una constancia verificable para el CUIT consultado; requiere revisión.";
+  const {error}=await sb.from("empresas_verificacion_requisitos").upsert({
+    empresa_id:company.id,
+    requisito_id:requirement.id,
+    estado:state,
+    observaciones:observation,
+    verificado_at:found?now:null,
+    actualizado_at:now
+  },{onConflict:"empresa_id,requisito_id"});
+  if(error)throw error;
+}
+
 async function processArcaVerification(sb:any,verification:any,actorToken:string) {
   const now=new Date().toISOString();
   const {data:company,error:companyError}=await sb.from("empresas").select("id,cuit,tipo_empresa").eq("id",verification.empresa_id).maybeSingle();
@@ -114,7 +141,7 @@ async function processArcaVerification(sb:any,verification:any,actorToken:string
     :`ARCA informa estado de clave "${padron.estadoClave}". La empresa no se marca como verificada integralmente.`;
   const {error:updateError}=await sb.from("empresas_verificaciones").update({organismo:"ARCA",tipo_consulta:"ARCA_CUIT",estado:status,fecha_verificacion:now,observaciones:obs,fuente_oficial:"ARCA ws_sr_constancia_inscripcion",identificador_consulta:cuit,resultado:result,consultado_at:now,vencimiento_at:expiry}).eq("id",verification.id);
   if(updateError)throw updateError;
-  await syncIdentityRequirement(sb,company,active,now);
+  await syncIdentityRequirement(sb,company,active,padron.found,now);
   const {error:scheduleError}=await sb.from("verificaciones_programadas").upsert({empresa_id:company.id,organismo:"ARCA",proxima_consulta_at:expiry,frecuencia_dias:active?30:7,activa:true},{onConflict:"empresa_id,organismo"});
   if(scheduleError)throw scheduleError;
   return {id:verification.id,estado:status,detalle:obs,monotributo_detectado:padron.found?padron.monotributoDetectado:false,monotributo_informado:padron.found?padron.monotributoInformado:false};
