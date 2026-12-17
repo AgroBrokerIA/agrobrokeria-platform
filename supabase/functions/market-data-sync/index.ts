@@ -35,16 +35,15 @@ async function authorized(req:Request){
  const {data:admin,error:adminError}=await db.from("platform_admins").select("user_id").eq("user_id",user.id).maybeSingle();
  return !adminError&&!!admin;
 }
-async function parseLocal(body:string,runId:string){const d=documentFromHtml(body,"BCR_HTML_PARSE_ERROR");const rows=(Array.from(d.querySelectorAll("tr")) as any[]);let dates:string[]=[],saved=0;for(const tr of rows){const cells=(Array.from(tr.querySelectorAll("th,td")) as any[]).map(x=>norm(x.textContent||""));if(cells.some(x=>/Fecha Negociación/i.test(x))){dates=cells.map(dateFromText).filter((x):x is string=>!!x);continue}const idx=cells.findIndex(x=>/^(Soja|Ma[ií]z|Trigo|Girasol|Sorgo)$/i.test(x));if(idx<0||!dates.length)continue;const commodity=cells[idx],id=await commodityId(commodity),values=cells.slice(idx+1),offset=num(values[0])===null?1:0,value=num(values[offset]),prev=num(values[offset+1]);if(value==null)continue;saved+=await save({source:SOURCE,source_reference:BCR_LOCAL,market_date:dates[0],published_at:null,commodity_id:id,product_id:null,variety:null,position:"SPOT",market:"ROSARIO",port:"ROSARIO",price_type:"PIZARRA_CAC",price:value,currency:"ARS",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:prev,variation:value!==null&&prev!==null?value-prev:null,payload:{commodity,dates,raw_cells:cells,run_id:runId}})}return saved}
+async function parseLocal(body:string,runId:string){const d=documentFromHtml(body,"BCR_HTML_PARSE_ERROR");const rows=(Array.from(d.querySelectorAll("tr")) as any[]);let dates:string[]=[],saved=0;for(const tr of rows){const cells=(Array.from(tr.querySelectorAll("th,td")) as any[]).map(x=>norm(x.textContent||""));if(cells.some(x=>/Fecha Negociación/i.test(x))){dates=cells.map(dateFromText).filter((x):x is string=>!!x);continue}const idx=cells.findIndex(x=>normalizeBcrCommodityLabel(x)!==null);if(idx<0||!dates.length)continue;const commodity=normalizeBcrCommodityLabel(cells[idx])!,id=await commodityId(commodity),values=cells.slice(idx+1),offset=num(values[0])===null?1:0,value=num(values[offset]),prev=num(values[offset+1]);if(value==null)continue;saved+=await save({source:SOURCE,source_reference:BCR_LOCAL,market_date:dates[0],published_at:null,commodity_id:id,product_id:null,variety:null,position:"SPOT",market:"ROSARIO",port:"ROSARIO",price_type:"PIZARRA_CAC",price:value,currency:"ARS",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:prev,variation:value!==null&&prev!==null?value-prev:null,payload:{commodity,dates,raw_cells:cells,run_id:runId}})}return saved}
 async function parseAvailable(body:string,runId:string){
  const d=documentFromHtml(body,"BCR_HTML_PARSE_ERROR");
  const rows=(Array.from(d.querySelectorAll("tr")) as any[]);let commodity="",marketDate:string|null=null,saved=0;
- const products=/^(Trigo|Ma[ií]z|Cebada|Sorgo|Soja|Girasol)$/i;
  for(const tr of rows){
   const cells=(Array.from(tr.querySelectorAll("th,td")) as any[]).map(x=>norm(x.textContent||""));
   if(!cells.length)continue;
   const dateCell=cells.find(x=>/\d{2}\/\d{2}\/\d{4}/.test(x));if(dateCell)marketDate=dateFromText(dateCell)||marketDate;
-  const heading=cells.find(x=>products.test(x));if(heading){commodity=heading;continue}
+  const heading=cells.map(normalizeBcrCommodityLabel).find((x):x is string=>!!x);if(heading){commodity=heading;continue}
   if(!commodity||!marketDate||cells.length<2)continue;
   const priceText=cells[cells.length-1],value=num(priceText);if(value==null)continue;
   const currency=/u\$s|USD/i.test(priceText)?"USD":"ARS";
@@ -102,7 +101,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
   const reportHeader=lines.slice(0,12).map(x=>x.text).join(" ");
   const reportMetadata=parseOrientativeReportHeader(reportHeader);
   if(!reportMetadata)throw new Error("BCP_ORIENTATIVES_REPORT_DATE_OR_CURRENCY_NOT_FOUND");
-  const reportDate=reportMetadata.date,reportCurrency=reportMetadata.currency;
+  const reportDate=reportMetadata.date;
   let commodity="";
   const productMap:[RegExp,string][]=[
    [/^TRIGO\b/i,"TRIGO"],[/^CEBADA\b/i,"CEBADA"],[/^MA[IÍ]Z\b/i,"MAIZ"],[/^SOJA\b/i,"SOJA"],[/^GIRASOL\b/i,"GIRASOL"],[/^SORGO\b/i,"SORGO"]
@@ -123,7 +122,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
    const id=await commodityId(commodity);
    let previousMatchEnd=0;
    for(let q=0;q<currencyMatches.length;q++){
-    const match=currencyMatches[q],raw=match[2].replace(/\s/g,"");const first=raw.split("-")[0].replace(/\./g,"").replace(",",".");const value=Number(first);
+    const match=currencyMatches[q],raw=match[2].replace(/\s/g,"");const rangeValues=raw.split("-").map(part=>Number(part.replace(/\./g,"").replace(",","."))).filter(Number.isFinite);const value=rangeValues.length?Math.min(...rangeValues):NaN;const rangeHigh=rangeValues.length>1?Math.max(...rangeValues):null;
     const segmentBefore=detail.slice(previousMatchEnd,match.index!).trim();
     const nextStart=q+1<currencyMatches.length?currencyMatches[q+1].index!:detail.length;
     const deliveryTerms=detail.slice(match.index!+match[0].length,nextStart).trim();
@@ -131,11 +130,10 @@ async function parseBahiaOrientatives(body:string,runId:string){
     if(!Number.isFinite(value)||value<=0)continue;
     const positionContext=segmentBefore+" "+deliveryTerms;
     const future=/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|futuro)\b|\b\d{1,2}\/\d{1,2}\b/i.test(positionContext);
-    const available=/\b(disp|disponible)\b/i.test(positionContext);
+    const available=/\b(disp|disponible)\b|entrega\s+inmediata|c\/desc/i.test(positionContext);
     const position=available?"DISPONIBLE":future?"FUTURO":"SIN_POSICION";
     const currency=currencyFromOrientativeMarker(match[1]);
-    if(currency!==reportCurrency)continue;
-    saved+=await save({source:"Bolsa de Cereales y Productos de Bahía Blanca - Precios Orientativos",source_reference:pdfUrl,market_date:reportDate,published_at:null,commodity_id:id,product_id:null,variety:null,position,market:"BAHIA_BLANCA",port:localityName,price_type:"PRECIO_ORIENTATIVO",price:value,currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:commodity,locality:localityName,position,raw_value:raw,raw_line:line,raw_detail:detail,range_high:raw.includes("-")?Number(raw.split("-")[1].replace(/\./g,"").replace(",",".")):null,delivery_terms:deliveryTerms.slice(0,80),report_pdf:pdfUrl,run_id:runId,secondary_source:false}});
+    saved+=await save({source:"Bolsa de Cereales y Productos de Bahía Blanca - Precios Orientativos",source_reference:pdfUrl,market_date:reportDate,published_at:null,commodity_id:id,product_id:null,variety:null,position,market:"BAHIA_BLANCA",port:localityName,price_type:"PRECIO_ORIENTATIVO",price:value,currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:commodity,locality:localityName,position,raw_value:raw,raw_line:line,raw_detail:detail,range_high:rangeHigh,delivery_terms:deliveryTerms.slice(0,80),report_pdf:pdfUrl,run_id:runId,secondary_source:false}});
    }
   }
  }
