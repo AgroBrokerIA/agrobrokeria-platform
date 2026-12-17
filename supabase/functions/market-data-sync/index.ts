@@ -1,5 +1,5 @@
 import { parseHTML } from "npm:linkedom@0.18.12";
-import { commodityCatalogName, currencyFromOrientativeMarker, extractOrientativeCurrencyMatches, parseOrientativeReportHeader, parseStrictDayFirstDate, normalizeBcrCommodityLabel, classifyOrientativePosition, deriveMarketSyncStatus } from "./parsing.ts";
+import { commodityCatalogName, currencyFromOrientativeMarker, extractOrientativeCurrencyMatches, parseOrientativeReportHeader, parseStrictDayFirstDate, normalizeBcrCommodityLabel, classifyOrientativePosition, deriveMarketSyncStatus, normalizeBccbaProductLabel } from "./parsing.ts";
 import DOMMatrixPolyfill from "npm:@thednp/dommatrix@2.0.12";
 (globalThis as any).DOMMatrix=DOMMatrixPolyfill;
 (globalThis as any).process=undefined;
@@ -181,67 +181,44 @@ async function parseCordoba(body:string,runId:string){
  const d=documentFromHtml(htmlWithAlt,"BCCBA_HTML_PARSE_ERROR");
  const text=norm(d.body?.textContent||"");let saved=0;
  const defs=[
+  {title:/Precios Pizarra Rosario/i,market:"ROSARIO",port:"ROSARIO"},
+  {title:/Precios Pizarra Bah[ií]a Blanca/i,market:"BAHIA_BLANC",port:"BAHIA_BLANCA"},
   {title:/Precios Pizarra Buenos Aires - Quequ[eé]n/i,market:"BUENOS_AIRES",port:"QUEQUEN"},
   {title:/Precios Pizarra Buenos Aires - D[aá]rsena/i,market:"BUENOS_AIRES",port:"DARSENA"},
   {title:/Precios Pizarra C[oó]rdoba/i,market:"CORDOBA",port:"CORDOBA"}
  ];
- const headings=defs.map(def=>{const matches=[...text.matchAll(new RegExp(def.title.source,"gi"))];return {...def,start:matches.length?matches[matches.length-1].index!:-1};}).filter(x=>x.start>=0).sort((a,b)=>a.start-b.start);
- const productPattern=/^(Trigo(?: duro| art 12)?|Ma[ií]z|Man[ií] Industria|Man[ií] Runner|Girasol|Soja|Sorgo)$/i;
+ const headings=defs.map(def=>{const matches=[...text.matchAll(new RegExp(def.title.source+"\\\\s*-\\\\s*\\\\d{1,2}\\\\/\\\\d{1,2}\\\\/\\\\d{4}","gi"))];return {...def,start:matches.length?matches[matches.length-1].index!:-1};}).filter(x=>x.start>=0).sort((a,b)=>a.start-b.start);
+ const productPattern=/(Trigo(?: duro| art 12)?|Ma[ií]z|Man[ií] Industria|Man[ií] Runner|Girasol|Soja|Sorgo)/gi;
+ const seen=new Set<string>();
  for(let h=0;h<headings.length;h++){
   const sectionConfig=headings[h];const start=sectionConfig.start;
   const nextHeading=headings[h+1]?.start??text.length;
   const expellerIndex=text.toLowerCase().indexOf("expeller de soja",start);
   const end=Math.min(nextHeading,expellerIndex>=start?expellerIndex:text.length);
   const section=text.slice(start,end);
-  const dateMatch=section.match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
+  const dateMatch=section.match(/(\\d{1,2}\\/\\d{1,2}\\/\\d{4})/);
   if(!dateMatch)continue;const marketDate=dateFromText(dateMatch[1]);if(!marketDate)continue;
-  const labels=[...section.matchAll(/(?:^|\s)(Trigo(?: duro| art 12)?|Ma[ií]z|Man[ií] Industria|Man[ií] Runner|Girasol|Soja|Sorgo)(?=\s|$)/gi)];
+  const labels=[...section.matchAll(productPattern)];
   for(let i=0;i<labels.length;i++){
-   const label=labels[i][1];if(!productPattern.test(label))continue;
+   const label=labels[i][1];const product=normalizeBccbaProductLabel(label);if(!product)continue;
    const from=(labels[i].index||0)+labels[i][0].lastIndexOf(label)+label.length;
    const to=i+1<labels.length?(labels[i+1].index||section.length):section.length;
    const snippet=section.slice(from,to);
-   const prices=[...snippet.matchAll(/(U\$S|USD|\$)\s*([\d.]+(?:,\d+)?)/gi)];
+   const prices=[...snippet.matchAll(/(U\\$S|USD|\\$)\\s*([\\d.]+(?:,\\d+)?)/gi)];
    if(!prices.length)continue;
-   const local=prices.find(x=>x[1]==="$");
-   const selected=local||prices[0];const value=num(selected[2]);if(value===null)continue;
-   const currency=selected[1]==="$"?"ARS":"USD";
-   const id=await commodityId(commodityCode(label));
-   const estimated=/S\/N|S\/C|estimad/i.test(snippet);
-   saved+=await save({source:"Bolsa de Cereales de Córdoba (referencia secundaria)",source_reference:BCCBA_HOME,market_date:marketDate,published_at:null,commodity_id:id,product_id:null,variety:null,position:"SPOT",market:sectionConfig.market,port:sectionConfig.port,price_type:"PIZARRA_CAC",price:value,currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:label,raw_excerpt:snippet.slice(0,500),secondary_source:true,estimated,source_disclaimer:"Referencia secundaria publicada por BCCBA; verificar con la bolsa de origen.",run_id:runId}});
+   const estimated=/S\\/N|S\\/C|estimad/i.test(snippet);
+   const id=await commodityId(product.commodity);
+   for(const selected of prices){
+    const value=num(selected[2]);if(value===null)continue;
+    const currency=selected[1].toUpperCase()==="$"?"ARS":"USD";
+    const key=[sectionConfig.market,sectionConfig.port,product.commodity,product.variety||"",marketDate,currency,value].join("|");
+    if(seen.has(key))continue;seen.add(key);
+    saved+=await save({source:"Bolsa de Cereales de Córdoba (referencia secundaria)",source_reference:BCCBA_HOME,market_date:marketDate,published_at:null,commodity_id:id,product_id:null,variety:product.variety,position:"SPOT",market:sectionConfig.market,port:sectionConfig.port,price_type:"PIZARRA_BCCBA",price:value,currency,unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product:label,raw_excerpt:snippet.slice(0,500),secondary_source:true,estimated,source_disclaimer:"Referencia secundaria publicada por BCCBA; verificar con la bolsa de origen.",run_id:runId}});
+   }
   }
  }
- if(saved===0)throw new Error("BCCBA_REGIONAL_QUOTES_NOT_PARSED");
+ if(saved===0&&recordsSeen===0)throw new Error("BCCBA_REGIONAL_QUOTES_NOT_PARSED");
  return saved;
-}
-async function syncChicago(runId:string){
- const contracts=[
-  {symbol:"ZS=F",code:"SOJA",unit:"USD/bu"},
-  {symbol:"ZC=F",code:"MAIZ",unit:"USD/bu"},
-  {symbol:"ZW=F",code:"TRIGO",unit:"USD/bu"},
-  {symbol:"ZM=F",code:"HARINA_SOJA",unit:"USD/short ton"},
-  {symbol:"ZL=F",code:"ACEITE_SOJA",unit:"¢/lb"},
-  {symbol:"ZO=F",code:"AVENA",unit:"USD/bu"},
- ];
- let saved=0;const errors:string[]=[];
- await Promise.all(contracts.map(async item=>{
-  try{
-   const endpoint="https://query1.finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(item.symbol)+"?range=10d&interval=1d";
-   const response=await fetch(endpoint,{headers:{"user-agent":"Mozilla/5.0 AgroBrokerIA MarketDataService/1.0","accept":"application/json"}});
-   if(!response.ok)throw new Error("QUOTE_HTTP_"+response.status);
-   const json=await response.json();const result=json?.chart?.result?.[0];if(!result)throw new Error("QUOTE_NOT_AVAILABLE");
-   const meta=result.meta||{},timestamps=result.timestamp||[],quote=result.indicators?.quote?.[0]||{},closes=quote.close||[];
-   const valid=closes.map((v:number|null,i:number)=>({value:v,time:timestamps[i],index:i})).filter((x:any)=>typeof x.value==="number"&&Number.isFinite(x.value));
-   const last=valid[valid.length-1];if(!last)throw new Error("QUOTE_WITHOUT_PRICE");
-   const candle=(key:string)=>{const value=quote[key]?.[last.index];return typeof value==="number"&&Number.isFinite(value)?value:null;};
-   const previous=valid.length>1?valid[valid.length-2].value:(typeof meta.chartPreviousClose==="number"?meta.chartPreviousClose:null);
-   const date=new Date((last.time||meta.regularMarketTime||Date.now())*1000).toISOString().slice(0,10);
-   const id=await commodityId(item.code);
-   const label=String(meta.shortName||meta.longName||item.symbol);
-   saved+=await save({source:"Yahoo Finance / CBOT",source_reference:endpoint,market_date:date,published_at:null,commodity_id:id,product_id:null,variety:null,position:String(meta.contractSymbol||label),market:"CHICAGO",port:null,price_type:"FUTURES",price:last.value,currency:"USD",unit:item.unit,status:"VALID",freshness:"UPDATED",previous_value:previous,variation:previous==null?null:last.value-previous,payload:{symbol:item.symbol,contract:meta.contractSymbol||null,exchange:"CBOT",quote_time:new Date((last.time||Date.now())*1000).toISOString(),open:candle("open"),high:candle("high"),low:candle("low"),volume:candle("volume"),run_id:runId,delayed:true}});
-  }catch(error){errors.push(item.symbol+":"+(error instanceof Error?error.message:"QUOTE_ERROR"))}
- }));
- return {saved,errors};
 }
 async function parseFob(body:string,runId:string){const d=documentFromHtml(body,"BCR_HTML_PARSE_ERROR");const rows=(Array.from(d.querySelectorAll("tr")) as any[]);let commodity="",delivery:string[]=[],marketDate:string|null=null,saved=0;for(const tr of rows){const cells=(Array.from(tr.querySelectorAll("th,td")) as any[]).map(x=>norm(x.textContent||""));if(!cells.length)continue;const text=cells.join(" | "),ds=text.match(/\d{2}\/\d{2}\/\d{4}/);if(ds)marketDate=dateFromText(ds[0])||marketDate;const cm=cells.map(normalizeBcrCommodityLabel).find((x):x is string=>!!x);if(cm){commodity=cm;delivery=[];continue}if(/^Fecha Embarque\/Delivery date/i.test(cells[0]||"")){delivery=cells.slice(1);continue}if(!commodity||!marketDate)continue;const metric=cells[0]||"";if(/^FOB ACEITE/i.test(metric)||/^FOB PELLETS/i.test(metric)){const specialCode=/^FOB ACEITE/i.test(metric)?"ACEITE_SOJA":"PELLETS_SOJA";const id=await commodityId(specialCode);let emitted=0;for(let i=1;i<cells.length&&emitted<2;i++){const value=num(cells[i]);if(value==null)continue;emitted++;saved+=await save({source:SOURCE,source_reference:BCR_FOB,market_date:marketDate,published_at:null,commodity_id:id,product_id:null,variety:null,position:delivery[i-1]||"SPOT",market:"ARGENTINA",port:"Up River",price_type:/^FOB ACEITE/i.test(metric)?"FOB_OIL":"FOB_MEAL",price:value,currency:"USD",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{commodity:specialCode,metric,delivery:delivery[i-1]||null,raw_cells:cells,run_id:runId}})}continue;}let type:string|null=null;if(/^FOB comprador/i.test(metric))type="FOB_BID";else if(/^FOB vendedor/i.test(metric))type="FOB_OFFER";else if(/^a\) Impuestos/i.test(metric))type="EXPORT_DUTIES";else if(/^b\) Gastos en puertos/i.test(metric))type="PORT_COST";else if(/^c\) Gtos/i.test(metric))type="MARKETING_COST";else if(/^Total USD/i.test(metric))type="TOTAL_COST";else if(/^FAS Te[oó]rico/i.test(metric))type="FAS_THEORETICAL";if(!type)continue;const id=await commodityId(commodity);for(let i=1;i<cells.length;i++){const value=num(cells[i]);if(value==null)continue;saved+=await save({source:SOURCE,source_reference:BCR_FOB,market_date:marketDate,published_at:null,commodity_id:id,product_id:null,variety:null,position:delivery[i-1]||"SPOT",market:"ARGENTINA",port:"SAGyP/UP RIVER",price_type:type,price:value,currency:"USD",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{commodity,metric:type,delivery:delivery[i-1]||null,raw_cells:cells,run_id:runId}})}}return saved}
 function corsHeaders(req:Request){
