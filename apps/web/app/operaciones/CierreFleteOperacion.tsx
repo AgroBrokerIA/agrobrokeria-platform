@@ -152,7 +152,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
   const [demandaSeleccionada, setDemandaSeleccionada] = useState("");
   const [ofertaSeleccionada, setOfertaSeleccionada] = useState("");
   const [fleteTotal, setFleteTotal] = useState("");
-  const [referenciaPago, setReferenciaPago] = useState("");
+  const [referenciasPago, setReferenciasPago] = useState<Record<string, string>>({});
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -364,14 +364,14 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       const { error: rpcError } = await supabase.rpc("registrar_comprobante_comision_logistica", {
         p_cierre_id: cierre.id,
         p_storage_path: path,
-        p_referencia: referenciaPago.trim() || null,
+        p_referencia: (referenciasPago[cierre.id] || "").trim() || null,
       });
       if (rpcError) {
         await supabase.storage.from("logistica-comprobantes").remove([path]);
         throw rpcError;
       }
       setNotice("Comprobante enviado. La comisión queda pendiente de conciliación manual por Administración.");
-      setReferenciaPago("");
+      setReferenciasPago(current => ({ ...current, [cierre.id]: "" }));
       await cargar();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar el comprobante.");
@@ -415,7 +415,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
             {esTransportistaDelCierre && ["esperando_comprobante", "rechazado"].includes(cierre.estado_pago_comision_logistica) && (
               <div style={{ display: "grid", gap: 8 }}>
                 <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 700 }}>Referencia de transferencia (opcional)
-                  <input value={referenciaPago} onChange={e => setReferenciaPago(e.target.value)} style={input} placeholder="Número de operación bancaria" />
+                  <input value={referenciasPago[cierre.id] || ""} onChange={e => setReferenciasPago(current => ({ ...current, [cierre.id]: e.target.value }))} style={input} placeholder="Número de operación bancaria" />
                 </label>
                 <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 700 }}>Comprobante de pago (PDF, JPG o PNG · máximo 10 MB)
                   <input type="file" accept="application/pdf,image/jpeg,image/png" disabled={saving} onChange={e => { void cargarComprobante(cierre, e.target.files?.[0] || null); e.currentTarget.value = ""; }} style={{ fontSize: 12 }} />
