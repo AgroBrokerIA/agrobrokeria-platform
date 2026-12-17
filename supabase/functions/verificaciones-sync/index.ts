@@ -130,7 +130,7 @@ Deno.serve(async(req:Request)=>{
     const supplied=req.headers.get("x-cron-secret")||bearerToken;
     const isCron=(!!secret&&(supplied===secret||bearerToken===secret))||bearerToken===serviceKey;
     const body=await req.json().catch(()=>({}));
-    let ownCompanyIds:string[]=[],isAdmin=false,actorToken=serviceKey;
+    let ownCompanyIds:string[]=[],isAdmin=false,actorToken=secret||serviceKey;
     if(!isCron){
       const token=authorization.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return json({error:"AUTH_REQUIRED"},401);
       const userClient=createClient(url,anonKey,{global:{headers:{Authorization:`Bearer ${token}`}}});
