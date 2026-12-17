@@ -7,7 +7,7 @@ import Link from "next/link";
 type Quote={id:string;source:string;market_date:string;obtained_at:string;price:number|null;currency:string|null;unit:string|null;price_type:string;position:string|null;market:string|null;port:string|null;freshness:string;commodity_id:string|null;product_id:number|null;variation:number|null;previous_value:number|null;payload?:Record<string,any>|null;};
 type Pub={id:string;tipo:string;cantidad_tn:number;precio_tn:number;provincia:string|null;localidad:string|null;puerto:string|null;creada_en:string|null;productos?:{nombre:string}|{nombre:string}[]|null};
 type ProductMeta={id:number;codigo:string;nombre:string;categoria:string|null};
-const names=new Map([["SOJA","Soja"],["MAIZ","Maíz"],["TRIGO","Trigo"],["GIRASOL","Girasol"],["SORGO","Sorgo"],["ACEITE_SOJA","Aceite de Soja"],["HARINA_SOJA","Harina de Soja"]]);
+const names=new Map([["SOJA","Soja"],["MAIZ","Maíz"],["TRIGO","Trigo"],["GIRASOL","Girasol"],["SORGO","Sorgo"],["ACEITE_SOJA","Aceite de Soja"],["HARINA_SOJA","Harina de Soja"],["AVENA","Avena"]]);
 const icon=(code:string)=>code==="SOJA"?"🫘":code==="MAIZ"?"🌽":code==="TRIGO"?"🌾":code==="GIRASOL"?"🌻":"🌾";
 const fmt=(q?:Quote|null)=>q?.price==null?"Sin cotización":`${q.currency||"Moneda no informada"} ${Number(q.price).toLocaleString("es-AR",{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 const pct=(q?:Quote|null)=>q?.price!=null&&q.previous_value!=null&&Number(q.previous_value)!==0?((Number(q.price)-Number(q.previous_value))/Number(q.previous_value))*100:null;
@@ -69,6 +69,9 @@ export default function MercadoPage(){
   if(raw.includes("AVENA"))return "AVENA";
   if(raw.includes("MANI"))return "MANI";
   if(raw.includes("ARROZ"))return "ARROZ";
+  const symbol=String(q.payload?.symbol||q.payload?.contract||"").trim().toUpperCase();
+  const chicagoSymbols:Record<string,string>={"ZS=F":"SOJA","ZC=F":"MAIZ","ZW=F":"TRIGO","ZM=F":"HARINA_SOJA","ZL=F":"ACEITE_SOJA","ZO=F":"AVENA"};
+  if(chicagoSymbols[symbol])return chicagoSymbols[symbol];
   return "";
  };
  const latest=useMemo(()=>{const m=new Map<string,Quote>();for(const q of quotes){const code=commodities[q.commodity_id||""]||payloadCodeFor(q)||q.commodity_id||"OTRO";if(String(q.market||"").toUpperCase()!=="CHICAGO"&&String(q.market||"").toUpperCase()!=="MATBA_ROFEX"&&!m.has(code))m.set(code,q)}return m},[quotes,commodities]);
