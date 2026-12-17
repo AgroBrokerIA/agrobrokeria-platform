@@ -107,7 +107,7 @@ const secondary: CSSProperties = {
   cursor: "pointer",
 };
 
-const money = (value: number | string | null | undefined) =>
+function createComprobanteStoragePath(cierreId: string, fileName: string) {\n  return `${cierreId}/${Date.now()}-${fileName}`;\n}\n\nconst money = (value: number | string | null | undefined) =>
   "$" + Number(value || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const estadoPagoLabel = (estado: string) => {
@@ -357,14 +357,14 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
     if (!miTransportista || miTransportista.empresa_id !== cierre.empresa_transportista_id || miTransportista.verificacion_estado !== "VERIFICADO" || miTransportista.activo !== true) return setError("Solo el transportista verificado y activo de este cierre puede cargar el comprobante.");
     setSaving(true); setError(""); setNotice("");
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = cierre.id + "/" + Date.now() + "-" + safeName;
+    const path = createComprobanteStoragePath(cierre.id, safeName);
     try {
       const { error: uploadError } = await supabase.storage.from("logistica-comprobantes").upload(path, file, { contentType: file.type, upsert: false });
       if (uploadError) throw uploadError;
       const { error: rpcError } = await supabase.rpc("registrar_comprobante_comision_logistica", {
         p_cierre_id: cierre.id,
         p_storage_path: path,
-        p_referencia: (referenciasPago[cierre.id] || "").trim() || null,
+        p_referencia: (referenciasPago[cierre.id] || "").trim() || undefined,
       });
       if (rpcError) {
         await supabase.storage.from("logistica-comprobantes").remove([path]);
