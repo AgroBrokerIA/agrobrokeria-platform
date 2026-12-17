@@ -6,7 +6,7 @@ on:
       - "supabase/functions/market-data-sync/**"
       - ".github/workflows/market-data-sync-ci.yml"
   push:
-    branches: [main]
+    branches: [main, "fix/**", "cloudflare/**"]
     paths:
       - "supabase/functions/market-data-sync/**"
       - ".github/workflows/market-data-sync-ci.yml"

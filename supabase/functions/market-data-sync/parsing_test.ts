@@ -67,3 +67,17 @@ Deno.test("normalizes bilingual BCR FOB/FAS commodity headers", () => {
     throw new Error("non-commodity header was classified as a commodity");
   }
 });
+
+Deno.test("normalizes bilingual BCR labels including barley", () => {
+  const cases: Array<[string, string]> = [
+    ["Soja / Soybean", "Soja"],
+    ["Maíz / Corn", "Maíz"],
+    ["Cebada / Barley", "Cebada"],
+    ["Girasol / Sunflower", "Girasol"],
+  ];
+  for (const [input, expected] of cases) {
+    if (normalizeBcrCommodityLabel(input) !== expected) {
+      throw new Error("commodity label not normalized: " + input);
+    }
+  }
+});
