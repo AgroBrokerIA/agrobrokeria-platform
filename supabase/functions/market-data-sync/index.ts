@@ -100,7 +100,7 @@ async function parseBahiaOrientatives(body:string,runId:string){
   const lines=[...grouped.entries()].sort((a,b)=>b[0]-a[0]).map(([y,items])=>({y,text:items.sort((a,b)=>a.x-b.x).map(x=>x.text).join(" ").replace(/\s+/g," ").trim()})).filter(x=>x.text);
   const reportHeader=lines.slice(0,12).map(x=>x.text).join(" ");
   const reportMetadata=parseOrientativeReportHeader(reportHeader);
-  if(!reportMetadata)throw new Error("BCP_ORIENTATIVES_REPORT_DATE_OR_CURRENCY_NOT_FOUND");
+  if(!reportMetadata)throw new Error("BCP_ORIENTATIVES_REPORT_DATE_NOT_FOUND");
   const reportDate=reportMetadata.date;
   let commodity="";
   const productMap:[RegExp,string][]=[
