@@ -203,6 +203,9 @@ jobs:
           grep -q 'responseStoreAdapter({ mode: "self-contained" })' vite.config.ts
           grep -q 'imagesOptimizer()' vite.config.ts
           grep -q '30 12 \* \* 1-5' worker/index.ts
+          grep -q 'WORKER_SELF_REFERENCE' cloudflare.config.ts
+          grep -q 'agrobrokeria.online' worker/index.ts
+          grep -q 'Response.redirect(url.toString(), 308)' worker/index.ts
       - name: Print generated configuration for review
         run: |
           echo "=== package.json ==="
