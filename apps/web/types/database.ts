@@ -13319,6 +13319,20 @@ export type Database = {
           verificacion_estado: string
         }[]
       }
+      listar_ofertas_logistica_para_demanda: {
+        Args: { p_demanda_id: string }
+        Returns: {
+          cantidad_camiones: number
+          destino_solicitado: string | null
+          empresa_transportista: string
+          empresa_transportista_id: string
+          fecha_disponibilidad: string
+          id: string
+          observaciones: string | null
+          tipo_carroceria: string
+          ubicacion_actual: string
+        }[]
+      }
       listar_transportistas_habilitados_por_comision: {
         Args: { p_operacion_id: string }
         Returns: {
