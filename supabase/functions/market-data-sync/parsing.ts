@@ -55,6 +55,7 @@ export function normalizeBcrCommodityLabel(label: string): string | null {
     .trim();
 
   if (/^(TRIGO|WHEAT)(?:\b|\s*\/)/.test(normalized)) return "Trigo";
+  if (/^(CEBADA|BARLEY)(?:\b|\s*\/)/.test(normalized)) return "Cebada";
   if (/^(MAIZ|CORN)(?:\b|\s*\/)/.test(normalized)) return "Maíz";
   if (/^(SOJA|SOYBEANS?)(?:\b|\s*\/)/.test(normalized)) return "Soja";
   if (/^(GIRASOL|SUNFLOWER)(?:\b|\s*\/)/.test(normalized)) return "Girasol";
