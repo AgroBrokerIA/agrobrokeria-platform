@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "../../lib/supabase";
+import CierreFleteOperacion from "./CierreFleteOperacion";
 
 function asJsonRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -181,6 +182,7 @@ export default function LogisticaEntrega({
   const [esTransportista, setEsTransportista] = useState(false);
   const [esProductor, setEsProductor] = useState(false);
   const [esAdminPlataforma, setEsAdminPlataforma] = useState(false);
+  const [puedeCrearViajes, setPuedeCrearViajes] = useState(false);
   const evidenceCounter = useRef(0);
   const [profileId, setProfileId] = useState("");
   const [evidenciasTransportista, setEvidenciasTransportista] = useState<Record<string, File | null>>({});
@@ -602,7 +604,8 @@ export default function LogisticaEntrega({
           {!a.revocado_at && <button type="button" style={secondary} disabled={guardando} onClick={() => void revocarCorredor(a.id)}>Revocar</button>}
         </div>)}
       </section>}
-      {!esTransportista && <section style={panel}>
+      <CierreFleteOperacion operacionId={operacionId} esAdmin={esAdminPlataforma} onCanCreateTrips={setPuedeCrearViajes} />
+      {!esTransportista && puedeCrearViajes && <section style={panel}>
         <div>
           <div style={{ fontSize: 15, fontWeight: 800 }}>Asignar un camión</div>
           <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>Solo aparecen transportistas verificados. Al seleccionarlos, se muestran únicamente los dominios registrados a su nombre y se completan automáticamente.</div>
