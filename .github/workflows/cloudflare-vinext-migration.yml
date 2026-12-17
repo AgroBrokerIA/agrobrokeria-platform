@@ -169,7 +169,7 @@ jobs:
         run: |
           grep -q 'accountId: "0e423e4533c621daf0ae211b45603638"' cloudflare.config.ts
           grep -q 'IMAGES: bindings.images()' cloudflare.config.ts
-          grep -q 'ARCA_CUIT: bindings.secret()' cloudflare.config.ts
+          grep -q 'CUIT_ARCA: bindings.secret()' cloudflare.config.ts
           grep -q 'responseStoreAdapter({ mode: "self-contained" })' vite.config.ts
           grep -q 'imagesOptimizer()' vite.config.ts
           grep -q '0 12 \* \* 1-5' worker/index.ts
