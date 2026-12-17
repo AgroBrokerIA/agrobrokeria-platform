@@ -107,7 +107,11 @@ const secondary: CSSProperties = {
   cursor: "pointer",
 };
 
-function createComprobanteStoragePath(cierreId: string, fileName: string) {\n  return `${cierreId}/${Date.now()}-${fileName}`;\n}\n\nconst money = (value: number | string | null | undefined) =>
+function createComprobanteStoragePath(cierreId: string, fileName: string) {
+  return `${cierreId}/${Date.now()}-${fileName}`;
+}
+
+const money = (value: number | string | null | undefined) =>
   "$" + Number(value || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const estadoPagoLabel = (estado: string) => {
