@@ -23,13 +23,14 @@ DECLARE
   v_operacion_id uuid;
   v_empresa_dadora_id uuid;
   v_tipo_carroceria text;
+  v_fecha_requerida date;
 BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Autenticación requerida.';
   END IF;
 
-  SELECT d.operacion_id, d.empresa_dadora_id, d.tipo_carroceria
-    INTO v_operacion_id, v_empresa_dadora_id, v_tipo_carroceria
+  SELECT d.operacion_id, d.empresa_dadora_id, d.tipo_carroceria, d.fecha_requerida
+    INTO v_operacion_id, v_empresa_dadora_id, v_tipo_carroceria, v_fecha_requerida
   FROM public.demandas_logistica d
   WHERE d.id = p_demanda_id
     AND d.estado IN ('PUBLICADA', 'PARCIAL');
@@ -74,6 +75,8 @@ BEGIN
     AND o.empresa_transportista_id <> v_empresa_dadora_id
     AND t.verificacion_estado = 'VERIFICADO'
     AND t.activo IS TRUE
+    AND (nullif(trim(v_tipo_carroceria), '') IS NULL OR upper(trim(o.tipo_carroceria)) = upper(trim(v_tipo_carroceria)))
+    AND (v_fecha_requerida IS NULL OR o.fecha_disponibilidad IS NULL OR o.fecha_disponibilidad <= v_fecha_requerida)
   ORDER BY
     CASE WHEN lower(coalesce(o.tipo_carroceria, '')) = lower(coalesce(v_tipo_carroceria, '')) THEN 0 ELSE 1 END,
     o.fecha_disponibilidad ASC,
@@ -85,4 +88,4 @@ REVOKE ALL ON FUNCTION public.listar_ofertas_logistica_para_demanda(uuid) FROM P
 GRANT EXECUTE ON FUNCTION public.listar_ofertas_logistica_para_demanda(uuid) TO authenticated;
 
 COMMENT ON FUNCTION public.listar_ofertas_logistica_para_demanda(uuid) IS
-  'Lists only active, verified transport offers from companies other than the dadora for a specific operation-linked freight demand. Does not expose private transportista profile fields.';
+  'Lists only active, verified, body-type-compatible transport offers available by the demand date from companies other than the dadora. Does not expose private transportista profile fields.';
