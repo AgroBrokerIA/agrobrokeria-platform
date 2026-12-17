@@ -76,3 +76,17 @@ export function deriveMarketSyncStatus(recordsSeen: number, warningCount: number
   if (recordsSeen <= 0) return warningCount > 0 ? "ERROR" : "NO_DATA";
   return warningCount > 0 ? "PARTIAL" : "SUCCESS";
 }
+
+export function normalizeBccbaProductLabel(label: string): { commodity: string; variety: string | null } | null {
+  const value = label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+  if (value.startsWith("TRIGO DURO")) return { commodity: "Trigo", variety: "DURO" };
+  if (value.startsWith("TRIGO ART 12")) return { commodity: "Trigo", variety: "ART_12" };
+  if (value.startsWith("MANI INDUSTRIA")) return { commodity: "Maní", variety: "INDUSTRIA" };
+  if (value.startsWith("MANI RUNNER")) return { commodity: "Maní", variety: "RUNNER" };
+  if (value === "TRIGO") return { commodity: "Trigo", variety: null };
+  if (value === "MAIZ") return { commodity: "Maíz", variety: null };
+  if (value === "GIRASOL") return { commodity: "Girasol", variety: null };
+  if (value === "SOJA") return { commodity: "Soja", variety: null };
+  if (value === "SORGO") return { commodity: "Sorgo", variety: null };
+  return null;
+}
