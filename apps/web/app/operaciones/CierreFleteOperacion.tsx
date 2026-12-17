@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
 
@@ -32,7 +32,7 @@ type Oferta = {
   destino_solicitado: string | null;
   fecha_disponibilidad: string;
   tipo_carroceria: string;
-  estado: string;
+  observaciones: string | null;
 };
 
 type Transportista = {
@@ -65,7 +65,7 @@ type Cierre = {
   motivo_revision: string | null;
 };
 
-const panel: React.CSSProperties = {
+const panel: CSSProperties = {
   display: "grid",
   gap: 12,
   padding: 15,
@@ -74,7 +74,7 @@ const panel: React.CSSProperties = {
   background: "#fff",
 };
 
-const input: React.CSSProperties = {
+const input: CSSProperties = {
   width: "100%",
   minWidth: 0,
   padding: "9px 10px",
@@ -85,7 +85,7 @@ const input: React.CSSProperties = {
   fontSize: 13,
 };
 
-const primary: React.CSSProperties = {
+const primary: CSSProperties = {
   padding: "9px 13px",
   borderRadius: 8,
   border: "1px solid #0f766e",
@@ -96,7 +96,7 @@ const primary: React.CSSProperties = {
   cursor: "pointer",
 };
 
-const secondary: React.CSSProperties = {
+const secondary: CSSProperties = {
   padding: "8px 11px",
   borderRadius: 8,
   border: "1px solid #cbd5e1",
