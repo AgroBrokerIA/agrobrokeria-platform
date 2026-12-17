@@ -6,6 +6,11 @@ type ScheduledControllerLike = { cron: string; scheduledTime: number };
 
 export default {
   fetch(request: Request, env: WorkerEnv, ctx: WorkerExecutionContext) {
+    const url = new URL(request.url);
+    if (["agrobrokeria.online", "www.agrobrokeria.online", "www.agrobrokeria.com.ar"].includes(url.hostname)) {
+      url.hostname = "agrobrokeria.com.ar";
+      return Response.redirect(url.toString(), 308);
+    }
     return handler.fetch(request, env as never, ctx as never);
   },
   async scheduled(controller: ScheduledControllerLike, env: WorkerEnv, ctx: WorkerExecutionContext) {
