@@ -10,7 +10,6 @@ export default {
   },
   async scheduled(controller: ScheduledControllerLike, env: WorkerEnv, ctx: WorkerExecutionContext) {
     const routes: Record<string, string> = {
-      "0 12 * * 1-5": "/api/cron/market-data",
       "30 12 * * 1-5": "/api/cron/verificaciones",
     };
     const path = routes[controller.cron];
