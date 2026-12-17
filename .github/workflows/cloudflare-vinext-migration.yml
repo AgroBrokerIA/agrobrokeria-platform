@@ -218,7 +218,7 @@ jobs:
           cat vite.config.ts
       - name: Build vinext application with explicit public build variables
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: https://hlviozkqskdhdaykgtis.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_BhyO13dKEl8i4ZnH0ONSrg_hIUUTh_l
         run: npm run build:vinext
       - name: Typecheck application and custom Worker separately
@@ -230,7 +230,7 @@ jobs:
         env:
           CRON_SECRET: ci-only-cron-secret
           NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-placeholder
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_BhyO13dKEl8i4ZnH0ONSrg_hIUUTh_l
           SUPABASE_SECRET_KEY: ci-only-service-placeholder
           ARCA_ENVIRONMENT: HOMOLOGACION
         run: |
