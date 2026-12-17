@@ -7,6 +7,7 @@ import {
   normalizeBcrCommodityLabel,
   classifyOrientativePosition,
   deriveMarketSyncStatus,
+  normalizeBccbaProductLabel,
 } from "./parsing.ts";
 
 Deno.test("parses report date and USD currency", () => {
@@ -109,6 +110,23 @@ Deno.test("derives partial market sync status when records are duplicates", () =
   for (const [seen, warnings, expected] of cases) {
     if (deriveMarketSyncStatus(seen, warnings) !== expected) {
       throw new Error("unexpected market sync status");
+    }
+  }
+});
+
+Deno.test("normalizes BCCBA product names to the commodity catalog", () => {
+  const cases: Array<[string, string, string | null]> = [
+    ["Trigo duro", "Trigo", "DURO"],
+    ["Trigo art 12", "Trigo", "ART_12"],
+    ["Maní Industria", "Maní", "INDUSTRIA"],
+    ["Maní Runner", "Maní", "RUNNER"],
+    ["Maíz", "Maíz", null],
+    ["Soja", "Soja", null],
+  ];
+  for (const [input, commodity, variety] of cases) {
+    const result = normalizeBccbaProductLabel(input);
+    if (!result || result.commodity !== commodity || result.variety !== variety) {
+      throw new Error("unexpected BCCBA product mapping: " + input);
     }
   }
 });
