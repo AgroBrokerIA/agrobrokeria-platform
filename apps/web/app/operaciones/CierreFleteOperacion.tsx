@@ -324,7 +324,6 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       setNotice("Disponibilidad de transporte publicada.");
       setCantidadOferta("1"); setUbicacionOferta(""); setDestinoOferta(""); setFechaOferta(""); setObservacionesOferta("");
       if (demandaSeleccionada) await cargarOfertas(demandaSeleccionada);
-      await cargar();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo publicar la oferta.");
     } finally { setSaving(false); }
