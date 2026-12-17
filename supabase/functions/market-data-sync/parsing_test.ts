@@ -4,6 +4,7 @@ import {
   parseOrientativeReportHeader,
   commodityCatalogName,
   parseStrictDayFirstDate,
+  normalizeBcrCommodityLabel,
 } from "./parsing.ts";
 
 Deno.test("parses report date and USD currency", () => {
@@ -47,4 +48,22 @@ Deno.test("resolves commodity catalog aliases to existing display names", () => 
   if (commodityCatalogName("HARINA_SOJA") !== "Harina / Pellets de soja de alta proteína (Forraje)") throw new Error("soybean meal alias missing");
   if (commodityCatalogName("EXPELLER_SOJA") !== "Expeller de soja") throw new Error("soybean expeller alias missing");
   if (commodityCatalogName("Maíz") !== "Maíz") throw new Error("unmapped commodity name changed");
+});
+
+Deno.test("normalizes bilingual BCR FOB/FAS commodity headers", () => {
+  const cases: Array<[string, string]> = [
+    ["Trigo / Wheat", "Trigo"],
+    ["Maíz / Corn", "Maíz"],
+    ["Soja / Soybeans", "Soja"],
+    ["Girasol / Sunflower", "Girasol"],
+    ["Sorg/Srg", "Sorgo"],
+  ];
+  for (const [input, expected] of cases) {
+    if (normalizeBcrCommodityLabel(input) !== expected) {
+      throw new Error("commodity label not normalized: " + input);
+    }
+  }
+  if (normalizeBcrCommodityLabel("Fecha Embarque/Delivery date") !== null) {
+    throw new Error("non-commodity header was classified as a commodity");
+  }
 });

@@ -24,3 +24,5 @@ jobs:
           deno-version: v2.x
       - name: Run market parser unit tests with type checking
         run: deno test supabase/functions/market-data-sync/parsing_test.ts
+      - name: Typecheck market data Edge Function
+        run: deno check supabase/functions/market-data-sync/index.ts
