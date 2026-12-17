@@ -42,6 +42,15 @@ BEGIN
     RAISE EXCEPTION 'No autorizado para consultar ofertas de esta operación.';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.operacion_participantes op
+    WHERE op.operacion_id = v_operacion_id
+      AND op.empresa_id = v_empresa_dadora_id
+  ) THEN
+    RAISE EXCEPTION 'La empresa dadora debe ser participante de la operación.';
+  END IF;
+
   RETURN QUERY
   SELECT
     o.id,
