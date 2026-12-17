@@ -156,6 +156,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
 
   const cargar = useCallback(async () => {
     setLoading(true);
+    onCanCreateTrips(false);
     setError("");
     try {
       const { data: authData, error: authError } = await supabase.auth.getUser();
