@@ -95,7 +95,7 @@ export default function ComisionesLogisticaPage() {
     const { error: rpcError } = await supabase.rpc("revisar_comision_logistica", {
       p_cierre_id: row.id,
       p_aprobar: approve,
-      p_motivo: approve ? null : reason,
+      p_motivo: approve ? undefined : (reason || undefined),
     });
     if (rpcError) {
       setError("No se pudo procesar el comprobante: " + rpcError.message);
