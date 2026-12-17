@@ -130,4 +130,4 @@ FOR EACH ROW
 EXECUTE FUNCTION public.trg_recalcular_capacidad_producto_desde_intereses();
 
 COMMENT ON FUNCTION public.recalcular_capacidad_producto_desde_intereses(uuid, integer) IS
-  'Rebuilds only the bridge-owned empresas_productos projection from active intereses_comerciales; preserves manual capability rows.';
+  'Maintains separate buy/sell empresas_productos projections from active interests; preserves manual capability rows.';
