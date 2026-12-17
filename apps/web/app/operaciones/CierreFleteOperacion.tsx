@@ -228,7 +228,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
       );
       onCanCreateTrips(habilitado);
 
-      setDemandaSeleccionada(current => demandData.some(row => row.id === current) ? current : (demandData[0]?.id || ""));
+      setDemandaSeleccionada(current => demandData.some(row => row.id === current) ? current : (demandData.find(row => row.empresa_dadora_id === dadoraId)?.id || demandData[0]?.id || ""));
     } catch (err) {
       onCanCreateTrips(false);
       setError(err instanceof Error ? err.message : "No se pudo cargar el circuito de fletes.");
@@ -428,7 +428,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
         );
       })}
 
-      {!demandas.length && empresaDadoraId && (
+      {(!demandas.length || !demandas.some(row => row.empresa_dadora_id === empresaDadoraId)) && empresaDadoraId && (
         <div style={{ display: "grid", gap: 9, padding: 12, border: "1px dashed #94a3b8", borderRadius: 10 }}>
           <div style={{ fontWeight: 800, fontSize: 13 }}>Publicar demanda de transporte para esta operación</div>
           <div style={{ fontSize: 11, color: "#64748b" }}>Empresa dadora: {empresaDadoraNombre}. La demanda quedará vinculada a esta operación de granos.</div>
@@ -472,6 +472,12 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
         </div>
       )}
 
+      {demandaActual && demandaActual.empresa_dadora_id !== empresaDadoraId && (
+        <div style={{ padding: 10, borderRadius: 8, background: "#fff7ed", color: "#9a3412", fontSize: 12 }}>
+          Esta demanda pertenece a otra empresa participante. Solo un miembro activo de la empresa dadora puede cerrar el flete.
+        </div>
+      )}
+
       {demandaActual && (
         <div style={{ display: "grid", gap: 8, padding: 12, border: "1px solid #dbe4ee", borderRadius: 10 }}>
           <div style={{ fontWeight: 800, fontSize: 13 }}>Ofertas de transportistas verificadas</div>
@@ -496,7 +502,7 @@ export default function CierreFleteOperacion({ operacionId, esAdmin = false, onC
                 <div>Comisión total a transferir: <strong>{money(comisionTotal)}</strong></div>
                 <div style={{ marginTop: 4, color: "#64748b", fontSize: 10 }}>El cierre reserva los camiones. La asignación queda bloqueada hasta que Administración concilie el comprobante bancario.</div>
               </div>}
-              <button type="button" disabled={saving || !total || total <= 0} style={primary} onClick={() => void cerrarFlete()}>Cerrar flete y generar comisión (1%)</button>
+              <button type="button" disabled={saving || !total || total <= 0 || demandaActual.empresa_dadora_id !== empresaDadoraId} style={primary} onClick={() => void cerrarFlete()}>Cerrar flete y generar comisión (1%)</button>
             </div>
           )}
         </div>
