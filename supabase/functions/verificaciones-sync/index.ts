@@ -51,20 +51,11 @@ async function obtainTicket(cert:string,key:string) {
   if(!token||!sign)throw new Error("WSAA_TOKEN_SIGN_NO_DISPONIBLE");
   return {token,sign,expiry};
 }
-async function queryOfficialPadron(cuit:string,verificationId:string,actorToken:string) {
+async function queryOfficialPadron(cuit:string) {
   const cert=getPem("ARCA_CERTIFICATE_BASE64")||getPem("ARCA_CERTIFICATE_PEM");
   const key=getPem("ARCA_PRIVATE_KEY_BASE64")||getPem("ARCA_PRIVATE_KEY_PEM");
   if(!cert||!key||!Deno.env.get("ARCA_CUIT")) {
-    const proxyUrl=Deno.env.get("ARCA_PADRON_PROXY_URL")||"https://agrobrokeria-platform-agrobroker.vercel.app/api/arca/padron";
-    const response=await fetch(proxyUrl,{
-      method:"POST",
-      headers:{Authorization:`Bearer ${actorToken}`,"Content-Type":"application/json"},
-      body:JSON.stringify({verification_id:verificationId}),
-      signal:AbortSignal.timeout(30000)
-    });
-    const payload:any=await response.json().catch(()=>({}));
-    if(!response.ok||!payload?.ok||!payload?.result)throw new Error(payload?.error||`ARCA_PADRON_PROXY_HTTP_${response.status}`);
-    return payload.result;
+    throw new Error("CREDENCIALES_ARCA_NO_CONFIGURADAS");
   }
   const ticket=await obtainTicket(cert,key);
   const endpoint=environment()==="PRODUCCION"
@@ -86,7 +77,7 @@ async function queryOfficialPadron(cuit:string,verificationId:string,actorToken:
   return {configured:true,found:true,estadoClave,tipoClave:tag(general,"tipoClave"),tipoPersona:tag(general,"tipoPersona"),impuestos,actividades,monotributoDetectado,monotributoInformado:!!monotributoBlock||!!monotributoError,monotributoError};
 }
 
-async function processArcaVerification(sb:any,verification:any,actorToken:string) {
+async function processArcaVerification(sb:any,verification:any) {
   const now=new Date().toISOString();
   const {data:company,error:companyError}=await sb.from("empresas").select("id,cuit,tipo_empresa").eq("id",verification.empresa_id).maybeSingle();
   if(companyError)throw companyError;if(!company)throw new Error("EMPRESA_NO_ENCONTRADA");
@@ -96,7 +87,7 @@ async function processArcaVerification(sb:any,verification:any,actorToken:string
     if(error)throw error;return {id:verification.id,estado:"CUIT_INVALIDO",detalle:"El CUIT debe tener 11 dígitos."};
   }
   let padron:any;
-  try{padron=await queryOfficialPadron(cuit,verification.id,actorToken);}catch(error){
+  try{padron=await queryOfficialPadron(cuit);}catch(error){
     const detail=error instanceof Error?error.message:"ERROR_PADRON_ARCA";
     await sb.from("empresas_verificaciones").update({organismo:"ARCA",tipo_consulta:"ARCA_CUIT",estado:"PENDIENTE",observaciones:"No se pudo completar la consulta autenticada al padrón oficial de ARCA. No se asignó un resultado positivo; revisar credenciales, autorización del servicio y conectividad.",fuente_oficial:"ARCA ws_sr_constancia_inscripcion",identificador_consulta:cuit,consultado_at:now,resultado:{cuit_consultado:cuit,consulta_ejecutada:false,error_tecnico:detail}}).eq("id",verification.id);
     return {id:verification.id,estado:"PENDIENTE",detalle:detail==="CREDENCIALES_ARCA_NO_CONFIGURADAS"?"Faltan credenciales oficiales de ARCA en el entorno de servidor.":"ARCA no pudo confirmar la consulta; queda pendiente de reintento."};
@@ -162,7 +153,7 @@ Deno.serve(async(req:Request)=>{
       requests=[verification];
     }
     const results=[];
-    for(const verification of requests){try{results.push(await processArcaVerification(sb,verification,actorToken));}catch(error){results.push({id:verification.id,estado:"PENDIENTE",detalle:error instanceof Error?error.message:"ERROR_DE_CONSULTA"});}}
+    for(const verification of requests){try{results.push(await processArcaVerification(sb,verification));}catch(error){results.push({id:verification.id,estado:"PENDIENTE",detalle:error instanceof Error?error.message:"ERROR_DE_CONSULTA"});}}
     return json({ok:true,procesadas:results.length,resultados:results});
   }catch(error){return json({error:error instanceof Error?error.message:"SYNC_ERROR"},500);}
 });
