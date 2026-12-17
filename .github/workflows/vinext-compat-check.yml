@@ -1,0 +1,35 @@
+name: vinext compatibility check
+
+on:
+  push:
+    branches:
+      - fix/commercial-interest-matching-mainline
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Check Next.js compatibility with vinext
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install application dependencies
+        run: npm ci
+      - name: Run non-mutating vinext compatibility report
+        run: npx --yes vinext check
