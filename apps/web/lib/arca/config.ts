@@ -50,8 +50,8 @@ function readArcaConfig(): ArcaConfig {
       ? "https://wsaa.afip.gov.ar/ws/services/LoginCms"
       : "https://wsaahomo.afip.gov.ar/ws/services/LoginCms",
     wscpeUrl: isProduction
-      ? "https://cpea-ws.afip.gob.ar/wscpe/services/soap"
-      : "https://cpea-ws-qaext.afip.gob.ar/wscpe/services/soap",
+      ? "https://cpea-ws.arca.gob.ar/wscpe/services/soap"
+      : "https://cpea-ws-qaext.arca.gob.ar/wscpe/services/soap",
   };
 }
 
