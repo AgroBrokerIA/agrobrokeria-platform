@@ -6,6 +6,7 @@ import {
   parseStrictDayFirstDate,
   normalizeBcrCommodityLabel,
   classifyOrientativePosition,
+  deriveMarketSyncStatus,
 } from "./parsing.ts";
 
 Deno.test("parses report date and USD currency", () => {
@@ -94,6 +95,20 @@ Deno.test("classifies BCP orientative delivery terms per quote", () => {
   for (const [input, expected] of cases) {
     if (classifyOrientativePosition(input) !== expected) {
       throw new Error("unexpected position for: " + input);
+    }
+  }
+});
+
+Deno.test("derives partial market sync status when records are duplicates", () => {
+  const cases: Array<[number, number, string]> = [
+    [0, 0, "NO_DATA"],
+    [0, 1, "ERROR"],
+    [219, 0, "SUCCESS"],
+    [219, 3, "PARTIAL"],
+  ];
+  for (const [seen, warnings, expected] of cases) {
+    if (deriveMarketSyncStatus(seen, warnings) !== expected) {
+      throw new Error("unexpected market sync status");
     }
   }
 });
