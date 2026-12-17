@@ -28,6 +28,7 @@ export default defineConfig(({ isPreview }) => ({
       ARCA_PRIVATE_KEY_HOMO_BASE64: bindings.secret(),
       CUIT_ARCA: bindings.secret(),
       ARCA_ENVIRONMENT: bindings.text("HOMOLOGACION"),
+      WORKER_SELF_REFERENCE: isPreview ? false : bindings.worker({ worker: "agrobrokeria-platform" }),
                                                                                     },
   }),
 }));
