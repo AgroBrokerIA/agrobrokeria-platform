@@ -224,7 +224,7 @@ const ETAPAS = [
   "Visado de mercadería",
   "Retención de comisión AgroBrokerIA",
   "Contrato Definitivo",
-  "Firmas del vendedor y comprador",
+  "Firmas",
   "Logística / Entrega",
   "Liquidación",
   "Cerrada",
