@@ -100,23 +100,42 @@ export async function POST(request: Request) {
     let isActiveCompanyMember = false;
 
     if (profile.active_company_id) {
-      const { data: mappings, error: mappingError } = await supabaseAuth
-        .from("company_empresa_map")
-        .select("empresa_id")
+      const { data: membership, error: membershipError } = await supabaseAuth
+        .from("company_users")
+        .select("company_id")
+        .eq("profile_id", user.id)
         .eq("company_id", profile.active_company_id)
-        .eq("verified", true);
+        .eq("activo", true)
+        .maybeSingle();
 
-      if (mappingError) {
+      if (membershipError) {
         return NextResponse.json(
-          { ok: false, error: "No se pudo validar la vinculación empresarial." },
+          { ok: false, error: "No se pudo validar la membresía empresarial." },
           { status: 403 }
         );
       }
 
-      isActiveCompanyMember = Boolean(
-        publicacion.empresa_id &&
-        (mappings || []).some((mapping: { empresa_id: string }) => mapping.empresa_id === publicacion.empresa_id)
-      );
+      if (membership) {
+        const { data: mappings, error: mappingError } = await supabaseAuth
+          .from("company_empresa_map")
+          .select("empresa_id")
+          .eq("company_id", profile.active_company_id)
+          .or("verified.eq.true,match_method.eq.platform_internal");
+
+        if (mappingError) {
+          return NextResponse.json(
+            { ok: false, error: "No se pudo validar la vinculación empresarial." },
+            { status: 403 }
+          );
+        }
+
+        const representedCompanyIds = [publicacion.empresa_id, publicacion.intermediario_empresa_id].filter(
+          (value): value is string => typeof value === "string" && value.length > 0
+        );
+        isActiveCompanyMember = (mappings || []).some((mapping: { empresa_id: string }) =>
+          representedCompanyIds.includes(mapping.empresa_id)
+        );
+      }
     }
 
     if (!isProfilePublisher && !isActiveCompanyMember) {
