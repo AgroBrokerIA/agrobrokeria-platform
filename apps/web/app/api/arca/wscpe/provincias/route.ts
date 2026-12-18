@@ -6,7 +6,7 @@ export const revalidate = 0;
 
 export async function GET(request: NextRequest) {
   const authorization = request.headers.get("authorization") || "";
-  const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] || "";
+  const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1] || "";
   if (!token) {
     return NextResponse.json({ ok: false, error: "AUTH_REQUIRED" }, { status: 401 });
   }
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const response = await fetch(`${url.replace(/\\/$/, "")}/functions/v1/carta-porte-arca`, {
+    const response = await fetch(`${url.replace(/\/$/, "")}/functions/v1/carta-porte-arca`, {
       method: "POST",
       headers: {
         apikey: anon,
