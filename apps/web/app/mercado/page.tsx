@@ -44,7 +44,13 @@ export default function MercadoPage(){
    const response=await fetch(base+"/functions/v1/market-data-sync",{method:"POST",headers:{Authorization:"Bearer "+session.access_token,apikey:anon,"Content-Type":"application/json"},body:"{}"});
    const j=await response.json().catch(()=>({}));
    if(!response.ok||!j?.ok)throw new Error(j?.error||"No se pudo actualizar BCR/CAC.");
-   setSyncMsg("Cotizaciones BCR/CAC y mercados internacionales disponibles actualizados. El histórico fue conservado.");await load();
+   const warnings=[...(Array.isArray(j.source_warnings)?j.source_warnings:[]),...(Array.isArray(j.chicago_warnings)?j.chicago_warnings:[])];
+   const friendlyWarnings=warnings.map((warning:string)=>warning.includes("BCBA_OFICIAL")?"Bolsa de Cereales de Buenos Aires: acceso HTTP 403":warning);
+   const saved=Number(j.records_saved||0),duplicates=Number(j.duplicate_records_skipped||0);
+   setSyncMsg(j.status==="PARTIAL"||friendlyWarnings.length
+    ? `Actualización parcial: ${saved} cotizaciones nuevas guardadas; ${duplicates} duplicadas conservadas en el histórico. Fuentes con acceso restringido: ${friendlyWarnings.join("; ")}.`
+    : `Actualización completa: ${saved} cotizaciones nuevas guardadas; ${duplicates} duplicadas conservadas en el histórico.`);
+   await load();
   }catch(e){setError(e instanceof Error?e.message:"Error de actualización.")}finally{setSyncing(false)}
  }
  const payloadLabelFor=(q:Quote)=>String(q.payload?.product||q.payload?.commodity||q.payload?.product_name||"");
