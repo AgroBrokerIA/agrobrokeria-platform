@@ -63,16 +63,16 @@ export default function Liquidacion({
 
     const bruto = entregadaTn * Number(datos.precio_tn || 0);
 
-    const neto =
-      bruto -
-      Number(datos.ajustes_usd || 0) -
-      Number(datos.deducciones_usd || 0) -
-      entregadaTn;
+    const commissionUsd = entregadaTn;
+    const neto = currencyCode === "USD"
+      ? bruto - Number(datos.ajustes_usd || 0) - Number(datos.deducciones_usd || 0) - commissionUsd
+      : 0;
 
     return {
       entregadaTn,
       diferencia,
       bruto,
+      commissionUsd,
       neto,
     };
   }, [
@@ -81,6 +81,7 @@ export default function Liquidacion({
     datos.precio_tn,
     datos.ajustes_usd,
     datos.deducciones_usd,
+    currencyCode,
   ]);
 
   useEffect(() => {
@@ -126,7 +127,7 @@ export default function Liquidacion({
         ajustes_usd: Number(data.ajustes_usd) || 0,
         deducciones_usd: Number(data.deducciones_usd) || 0,
         comision_agrobroker_usd:
-          Number(data.cantidad_entregada_tn) || 0,
+          Number(data.comision_agrobroker_usd) || 0,
         importe_neto_usd: Number(data.importe_neto_usd) || 0,
         fecha_liquidacion: data.fecha_liquidacion || "",
         referencia_comprobante: data.referencia_comprobante || "",
@@ -135,23 +136,30 @@ export default function Liquidacion({
       return;
     }
 
-    const { data: entrega, error: errorEntrega } = await supabase
-      .from("operacion_logistica")
-      .select("kilos_entregados, fecha_entrega")
+    const { data: viajes, error: viajesError } = await supabase
+      .from("viajes")
+      .select("kilos_entregados,fecha_llegada,estado,transportista_entrega_confirmada_at,productor_recepcion_confirmada_at,productor_recepcion_observada_at")
       .eq("operacion_id", operacionId)
-      .eq("estado", "ENTREGADA")
-      .order("creado_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .eq("estado", "ENTREGADO_CONFIRMADO");
 
-    if (errorEntrega) {
-      setError(`No se pudo cargar la entrega: ${errorEntrega.message}`);
+    if (viajesError) {
+      setError(`No se pudieron cargar las entregas confirmadas: ${viajesError.message}`);
       return;
     }
 
-    const kilos = Number(entrega?.kilos_entregados || 0);
+    const viajesConformes = (viajes || []).filter((viaje: any) =>
+      Boolean(viaje.transportista_entrega_confirmada_at) &&
+      Boolean(viaje.productor_recepcion_confirmada_at) &&
+      !viaje.productor_recepcion_observada_at
+    );
+    const kilos = viajesConformes.reduce((total: number, viaje: any) => total + Number(viaje.kilos_entregados || 0), 0);
     const entregadaTn = kilos / 1000;
     const bruto = entregadaTn * (precioTn || 0);
+    const fechaEntrega = viajesConformes
+      .map((viaje: any) => viaje.fecha_llegada)
+      .filter(Boolean)
+      .sort()
+      .at(-1) || "";
 
     setDatos((actual) => ({
       ...actual,
@@ -159,9 +167,9 @@ export default function Liquidacion({
       cantidad_entregada_tn: entregadaTn,
       diferencia_tn: (cantidadContractualTn || 0) - entregadaTn,
       importe_bruto_usd: bruto,
-      importe_neto_usd: bruto - entregadaTn,
+      importe_neto_usd: currencyCode === "USD" ? bruto - entregadaTn : 0,
       comision_agrobroker_usd: entregadaTn,
-      fecha_liquidacion: entrega?.fecha_entrega || "",
+      fecha_liquidacion: fechaEntrega,
     }));
   }
 
@@ -191,7 +199,7 @@ export default function Liquidacion({
       importe_bruto_usd: calculos.bruto,
       ajustes_usd: Number(datos.ajustes_usd) || 0,
       deducciones_usd: Number(datos.deducciones_usd) || 0,
-      comision_agrobroker_usd: calculos.entregadaTn,
+      comision_agrobroker_usd: calculos.commissionUsd,
       importe_neto_usd: calculos.neto,
       fecha_liquidacion:
         datos.fecha_liquidacion || new Date().toISOString(),
@@ -248,7 +256,7 @@ export default function Liquidacion({
       deducciones_usd:
         Number(liquidacionGuardada.deducciones_usd) || 0,
       comision_agrobroker_usd:
-        calculos.entregadaTn,
+        Number(liquidacionGuardada.comision_agrobroker_usd) || 0,
       importe_neto_usd:
         Number(liquidacionGuardada.importe_neto_usd) || 0,
     }));
@@ -278,6 +286,10 @@ export default function Liquidacion({
   }
 
   async function preliquidar() {
+    if (currencyCode !== "USD") {
+      setError("La liquidación está expresada en USD. No se puede calcular una operación en otra moneda sin cargar y validar primero el tipo de cambio.");
+      return;
+    }
     if (Number(datos.kilos_entregados) <= 0) {
       setError(
         "⚠️ La liquidación requiere kilos entregados mayores a cero."
@@ -289,6 +301,10 @@ export default function Liquidacion({
   }
 
   async function confirmar() {
+    if (currencyCode !== "USD") {
+      setError("La liquidación está expresada en USD. No se puede confirmar una operación en otra moneda sin conversión validada.");
+      return;
+    }
     if (!["PRELIQUIDADA","CONFIRMADA"].includes(String(datos.estado || "").toUpperCase())) {
       setError("Primero debe guardarse la preliquidación.");
       return;
@@ -317,6 +333,11 @@ export default function Liquidacion({
       <h3 style={{ marginTop: 0, fontSize: 24 }}>
         💰 Liquidación de la operación
       </h3>
+      {currencyCode !== "USD" && (
+        <p role="alert" style={{ color: "#92400e", background: "#fef3c7", borderRadius: 8, padding: 12 }}>
+          Esta operación está denominada en {currencyCode || "una moneda no identificada"}. La liquidación requiere conversión documentada a USD; por seguridad no se permite preliquidar ni confirmar hasta validar el tipo de cambio.
+        </p>
+      )}
 
       <div
         style={{
