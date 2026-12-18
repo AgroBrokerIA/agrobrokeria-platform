@@ -16,7 +16,7 @@ async function enviarSOAP(soap: string, soapAction?: string): Promise<{
         "Content-Type": "text/xml; charset=utf-8",
         Accept: "text/xml",
         "User-Agent": "AgroBrokerIA/1.0",
-        ...(soapAction !== undefined ? { SOAPAction: \`"\${soapAction}"\` } : {}),
+        ...(soapAction !== undefined ? { SOAPAction: `"${soapAction}"` } : {}),
       },
       body: soap,
       signal: AbortSignal.timeout(30000),
@@ -79,7 +79,7 @@ function validarRespuesta(
 
   if (/<(?:[A-Za-z0-9_.-]+:)?Fault\b/i.test(response.body)) {
     const fault = response.body.match(/<(?:[A-Za-z0-9_.-]+:)?(?:faultstring|Reason)(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?(?:faultstring|Reason)\s*>/i)?.[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 500) || "SOAP_FAULT_SIN_DETALLE";
-    throw new Error(\`\${operacion}: SOAP Fault de ARCA: \${fault}\`);
+    throw new Error(`${operacion}: SOAP Fault de ARCA: ${fault}`);
   }
 
   if (!response.body.includes("Envelope")) {
