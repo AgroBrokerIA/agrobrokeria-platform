@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 
 type Pub={id:string;tipo:string;cantidad_tn:number;precio_tn:number;moneda_id:number|null;creada_en:string|null;provincia:string|null;localidad:string|null;puerto:string|null;productos?:{nombre:string}|{nombre:string}[]|null};
-type Quote={id:string;price:number|null;previous_value:number|null;variation:number|null;market_date:string;commodity_id:string|null;currency:string|null;unit:string|null};
+type Quote={id:string;price:number|null;previous_value:number|null;variation:number|null;market_date:string;product_id:number|null;currency:string|null;unit:string|null};
 type Activity={id:string;titulo:string|null;mensaje:string|null;creada_en:string|null;leida:boolean};
 const iconFor=(name:string)=>name.toLowerCase().includes("soja")?"🌱":name.toLowerCase().includes("maíz")||name.toLowerCase().includes("maiz")?"🌽":name.toLowerCase().includes("trigo")?"🌾":name.toLowerCase().includes("girasol")?"🌻":"🌾";
 const productName=(p:Pub)=>Array.isArray(p.productos)?p.productos[0]?.nombre||"Commodity":p.productos?.nombre||"Commodity";
@@ -16,27 +16,27 @@ export default function Dashboard(){
  const router=useRouter();
  const [loading,setLoading]=useState(true),[error,setError]=useState("");
  const [offers,setOffers]=useState<Pub[]>([]),[demands,setDemands]=useState<Pub[]>([]),[activities,setActivities]=useState<Activity[]>([]),[quotes,setQuotes]=useState<Quote[]>([]);
- const [commodities,setCommodities]=useState<Record<string,string>>({}),[monedas,setMonedas]=useState<Record<number,string>>({});
+ const [productos,setProductos]=useState<Record<string,string>>({}),[monedas,setMonedas]=useState<Record<number,string>>({});
  useEffect(()=>{async function load(){
   try{
    const {data:{user}}=await supabase.auth.getUser(); if(!user){router.replace("/login");return}
    const [pubs,market,notifs]=await Promise.all([
-    supabase.from("publicaciones").select("id,tipo,cantidad_tn,precio_tn,moneda_id,creada_en,provincia,localidad,puerto,productos(nombre)").eq("estado","PUBLICADA").order("creada_en",{ascending:false}).limit(20),
-    supabase.from("market_quotes").select("id,price,previous_value,variation,market_date,commodity_id,currency,unit").order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(60),
+    supabase.rpc("listar_publicaciones_marketplace_seguro"),
+    supabase.from("market_quotes").select("id,price,previous_value,variation,market_date,product_id,currency,unit").order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(60),
     supabase.from("notificaciones").select("id,titulo,mensaje,creada_en,leida").or(`profile_id.eq.${user.id},cuenta_id.eq.${user.id}`).order("creada_en",{ascending:false}).limit(6)
    ]);
    if(pubs.error||market.error) throw new Error((pubs.error||market.error)?.message||"No se pudo cargar el inicio.");
    const all=(pubs.data||[]) as Pub[];
-   setOffers(all.filter(x=>x.tipo!=="DEMANDA").slice(0,5)); setDemands(all.filter(x=>x.tipo==="DEMANDA").slice(0,5));
+   setOffers(all.filter(x=>x.tipo==="VENTA").slice(0,5)); setDemands(all.filter(x=>x.tipo==="COMPRA").slice(0,5));
    setQuotes((market.data||[]) as Quote[]); setActivities((notifs.data||[]) as Activity[]);
-   const [{data:cr},{data:currencyRows}]=await Promise.all([supabase.from("commodities").select("id,codigo"),supabase.from("monedas").select("id,codigo")]);
-   setCommodities(Object.fromEntries((cr||[]).map((x:any)=>[x.id,x.codigo]))); setMonedas(Object.fromEntries((currencyRows||[]).map((x:any)=>[x.id,x.codigo])));
+   const [{data:productRows},{data:currencyRows}]=await Promise.all([supabase.from("productos").select("id,nombre").eq("activo",true),supabase.from("monedas").select("id,codigo")]);
+   setProductos(Object.fromEntries((productRows||[]).map((x:any)=>[String(x.id),x.nombre]))); setMonedas(Object.fromEntries((currencyRows||[]).map((x:any)=>[x.id,x.codigo])));
   }catch(e){setError(e instanceof Error?e.message:"No se pudo cargar el inicio.")}finally{setLoading(false)}
  } void load()},[router]);
 
- const grouped=useMemo(()=>{const m=new Map<string,Quote[]>();for(const q of quotes){const code=commodities[q.commodity_id||""]||"OTRO";if(!m.has(code))m.set(code,[]);m.get(code)!.push(q)}return m},[quotes,commodities]);
- const marketCards=Array.from(grouped.entries()).filter(([,rows])=>rows.length>0).slice(0,4).map(([code,rows])=>({code,q:rows[0]}));
- const priceRows=marketCards.map(({code,q})=>({code,label:code,q}));
+ const grouped=useMemo(()=>{const m=new Map<string,Quote[]>();for(const q of quotes){const productId=q.product_id==null?"OTRO":String(q.product_id);if(!m.has(productId))m.set(productId,[]);m.get(productId)!.push(q)}return m},[quotes]);
+ const marketCards=Array.from(grouped.entries()).filter(([,rows])=>rows.length>0).slice(0,4).map(([productId,rows])=>({code:productId,label:productos[productId]||"Producto",q:rows[0]}));
+ const priceRows=marketCards.map(({code,label,q})=>({code,label,q}));
  const change=(q?:Quote)=>q?.variation==null?"":`${q.variation>=0?"+":""}${Number(q.variation).toFixed(2)}%`;
 
  if(loading)return <main className="dashboard-reference"><div className="dashboard-loading">Cargando AgroBrokerIA…</div></main>;
@@ -85,5 +85,5 @@ export default function Dashboard(){
 }
 
 function DashboardList({title,items,type,monedas}:{title:string;items:Pub[];type:"offer"|"demand";monedas:Record<number,string>}){
- return <section className="dashboard-panel dashboard-list-panel"><div className="dashboard-card-head"><h2>{title}</h2><Link href={type==="offer"?"/marketplace":"/marketplace?tipo=DEMANDA"}>Ver todas →</Link></div><div className="dashboard-list-items">{items.map(p=>{const name=productName(p);return <div className="dashboard-list-item" key={p.id}><b className="commodity-thumb">{iconFor(name)}</b><span className={type==="offer"?"tag-offer":"tag-demand"}>{type==="offer"?"OFERTA":"DEMANDA"}</span><span className="item-main"><strong>{name}</strong><small>{Number(p.cantidad_tn).toLocaleString("es-AR")} TN</small><em>{[p.puerto,p.localidad,p.provincia].filter(Boolean).join(", ")||"Ubicación no informada"}</em></span><span className="item-place">{p.provincia?.includes("Santa")?"🇦🇷":"🌎"} {p.provincia||"Global"}</span><span className="item-price">{money(p.precio_tn,p.moneda_id?(monedas[p.moneda_id]||""):"")}/tn</span><Link href={`/marketplace?publicacion=${p.id}`}>Ver detalle</Link></div>})}{!items.length&&<div className="dashboard-empty-line">No hay publicaciones activas.</div>}</div></section>
+ return <section className="dashboard-panel dashboard-list-panel"><div className="dashboard-card-head"><h2>{title}</h2><Link href={type==="offer"?"/marketplace":"/marketplace?tipo=COMPRA"}>Ver todas →</Link></div><div className="dashboard-list-items">{items.map(p=>{const name=productName(p);return <div className="dashboard-list-item" key={p.id}><b className="commodity-thumb">{iconFor(name)}</b><span className={type==="offer"?"tag-offer":"tag-demand"}>{type==="offer"?"OFERTA":"DEMANDA"}</span><span className="item-main"><strong>{name}</strong><small>{Number(p.cantidad_tn).toLocaleString("es-AR")} TN</small><em>{[p.puerto,p.localidad,p.provincia].filter(Boolean).join(", ")||"Ubicación no informada"}</em></span><span className="item-place">{p.provincia?.includes("Santa")?"🇦🇷":"🌎"} {p.provincia||"Global"}</span><span className="item-price">{money(p.precio_tn,p.moneda_id?(monedas[p.moneda_id]||""):"")}/tn</span><Link href={`/marketplace?publicacion=${p.id}`}>Ver detalle</Link></div>})}{!items.length&&<div className="dashboard-empty-line">No hay publicaciones activas.</div>}</div></section>
 }
