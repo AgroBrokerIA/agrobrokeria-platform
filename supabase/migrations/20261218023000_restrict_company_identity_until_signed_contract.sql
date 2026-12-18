@@ -83,6 +83,7 @@ AS $function$
       FROM public.company_empresa_map target_mapping
       JOIN public.operacion_participantes target_participant
         ON target_participant.empresa_id = target_mapping.empresa_id
+       AND (target_mapping.verified IS TRUE OR target_mapping.match_method = 'platform_internal')
       JOIN public.operaciones operation
         ON operation.id = target_participant.operacion_id
       JOIN public.contratos contract
