@@ -1,5 +1,7 @@
 -- IMPORTANT: apply this migration only AFTER the Cloudflare Worker has been
--- deployed with the frontend switched to listar_empresas_directorio_publico().
+-- deployed with the frontend switched to these safe RPCs:
+-- listar_empresas_directorio_publico, listar_publicaciones_marketplace_seguro,
+-- listar_publicaciones_para_operaciones, and obtener_publicacion_chat_segura.
 -- It intentionally removes broad direct-table access to legal identities.
 CREATE OR REPLACE FUNCTION public.usuario_puede_ver_empresa(p_empresa_id uuid)
 RETURNS boolean
