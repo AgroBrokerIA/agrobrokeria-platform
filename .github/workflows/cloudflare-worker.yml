@@ -39,9 +39,6 @@ jobs:
       - name: Install application dependencies
         run: npm ci
 
-      - name: Install pinned Cloudflare build tools
-        run: npm install --no-save --package-lock=false @opennextjs/cloudflare@1.21.1 wrangler@4.175.0
-
       - name: Build Next.js for Cloudflare Workers
         run: npx opennextjs-cloudflare build
 
