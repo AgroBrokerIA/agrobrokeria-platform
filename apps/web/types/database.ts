@@ -13251,6 +13251,69 @@ export type Database = {
           verificada: boolean
         }[]
       }
+      listar_publicaciones_marketplace_seguro: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          creada_en: string | null
+          calidad: string | null
+          cantidad_tn: number
+          empresa: { razon_social: string | null; verificada: boolean | null; cuenta_id: string | null }
+          empresa_id: string | null
+          empresas: Json
+          estado: string
+          fecha_disponible: string | null
+          fecha_vencimiento: string | null
+          id: string
+          incoterm_id: number | null
+          incoterms: { codigo: string } | null
+          intermediario: { razon_social: string | null; cuit: string | null; verificada: boolean | null; tipo_empresa: string | null } | null
+          intermediario_empresa_id: string | null
+          localidad: string | null
+          localidades: { nombre: string } | null
+          lugares_recepcion: string[] | null
+          moneda_id: number | null
+          monedas: { codigo: string; simbolo: string | null } | null
+          observaciones: string | null
+          paises: { nombre: string; codigo_iso: string } | null
+          precio_tn: number | null
+          producto_id: number
+          productos: { nombre: string } | null
+          provincias: { nombre: string; codigo: string } | null
+          provincia: string | null
+          publicador: { nombre: string | null; tipo_usuario: string | null }
+          publicador_profile_id: string | null
+          puerto: string | null
+          puertos: string[] | null
+          representado_cuit: string | null
+          representado_razon_social: string | null
+          representado_sisa_categoria: string | null
+          tipo: string
+        }[]
+      }
+      listar_publicaciones_para_operaciones: {
+        Args: { p_publicacion_ids: string[] }
+        Returns: {
+          empresa_id: string | null
+          id: string
+          intermediario_empresa_id: string | null
+          localidad: string | null
+          producto_id: number | null
+          provincia: string | null
+          puerto: string | null
+        }[]
+      }
+      obtener_publicacion_chat_segura: {
+        Args: { p_publicacion_id: string }
+        Returns: {
+          cantidad_tn: number
+          estado: string
+          id: string
+          localidad: string | null
+          producto_id: number | null
+          provincia: string | null
+          tipo: string
+        }[]
+      }
       listar_mis_vehiculos_transportista: {
         Args: never
         Returns: {
