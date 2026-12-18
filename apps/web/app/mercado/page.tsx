@@ -15,21 +15,19 @@ const variationLabel=(q?:Quote|null,empty="—")=>{const value=pct(q);return val
 const productName=(p:Pub)=>Array.isArray(p.productos)?p.productos[0]?.nombre||"Commodity":p.productos?.nombre||"Commodity";
 
 export default function MercadoPage(){
- const[quotes,setQuotes]=useState<Quote[]>([]),[commodities,setCommodities]=useState<Record<string,string>>({}),[products,setProducts]=useState<Record<string,ProductMeta>>({}),[offers,setOffers]=useState<Pub[]>([]),[demands,setDemands]=useState<Pub[]>([]);
+ const[quotes,setQuotes]=useState<Quote[]>([]),[products,setProducts]=useState<Record<string,ProductMeta>>({}),[offers,setOffers]=useState<Pub[]>([]),[demands,setDemands]=useState<Pub[]>([]);
  const[loading,setLoading]=useState(true),[syncing,setSyncing]=useState(false),[error,setError]=useState(""),[syncMsg,setSyncMsg]=useState(""),[marketTab,setMarketTab]=useState("Granos"),[range,setRange]=useState("1D"),[internationalMarket,setInternationalMarket]=useState("CHICAGO"),[tradeCondition,setTradeCondition]=useState("FOB");
  async function load(){
   setLoading(true);setError("");
-  const quoteMarkets=["CHICAGO","BAHIA_BLANCA","ROSARIO","CORDOBA","BUENOS_AIRES","ARGENTINA","MATBA_ROFEX","EURONEXT","BRASIL","PARIS"];
-  const [quoteResults,cr,pr,prod]=await Promise.all([
+  const quoteMarkets=["CHICAGO","BAHIA_BLANCA","BAHIA_BLANC","ROSARIO","CORDOBA","BUENOS_AIRES","ARGENTINA","MATBA_ROFEX","EURONEXT","BRASIL","PARIS"];
+  const [quoteResults,pr,prod]=await Promise.all([
    Promise.all(quoteMarkets.map(market=>supabase.from("market_quotes").select("id,source,market_date,obtained_at,price,currency,unit,price_type,position,market,port,freshness,commodity_id,product_id,variation,previous_value,payload").eq("market",market).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(300))),
-   supabase.from("commodities").select("id,codigo"),
    supabase.from("publicaciones").select("id,tipo,cantidad_tn,precio_tn,provincia,localidad,puerto,creada_en,productos(nombre)").eq("estado","PUBLICADA").order("creada_en",{ascending:false}).limit(12),
    supabase.from("productos").select("id,codigo,nombre,categoria").eq("activo",true).order("nombre")
   ]);
   const quoteError=quoteResults.find(result=>result.error)?.error;
-  if(quoteError||cr.error||pr.error||prod.error)setError(quoteError?.message||cr.error?.message||pr.error?.message||prod.error?.message||"No se pudo cargar mercado.");
+  if(quoteError||pr.error||prod.error)setError(quoteError?.message||pr.error?.message||prod.error?.message||"No se pudo cargar mercado.");
   setQuotes(quoteResults.flatMap(result=>result.data||[]).sort((a,b)=>String(b.market_date).localeCompare(String(a.market_date))||String(b.obtained_at).localeCompare(String(a.obtained_at))) as Quote[]);
-  setCommodities(Object.fromEntries((cr.data||[]).map((x:any)=>[x.id,x.codigo])));
   setProducts(Object.fromEntries((prod.data||[]).map((x:any)=>[String(x.id),x as ProductMeta])));
   const pubs=(pr.data||[]) as Pub[];setOffers(pubs.filter(x=>x.tipo!=="DEMANDA").slice(0,5));setDemands(pubs.filter(x=>x.tipo==="DEMANDA").slice(0,5));setLoading(false);
  }
@@ -74,9 +72,9 @@ export default function MercadoPage(){
   if(chicagoSymbols[symbol])return chicagoSymbols[symbol];
   return "";
  };
- const latest=useMemo(()=>{const m=new Map<string,Quote>();for(const q of quotes){const code=commodities[q.commodity_id||""]||payloadCodeFor(q)||q.commodity_id||"OTRO";if(String(q.market||"").toUpperCase()!=="CHICAGO"&&String(q.market||"").toUpperCase()!=="MATBA_ROFEX"&&!m.has(code))m.set(code,q)}return m},[quotes,commodities]);
+ const latest=useMemo(()=>{const m=new Map<string,Quote>();for(const q of quotes){const code=products[String(q.product_id||"")]?.codigo||payloadCodeFor(q)||q.commodity_id||"OTRO";if(String(q.market||"").toUpperCase()!=="CHICAGO"&&String(q.market||"").toUpperCase()!=="MATBA_ROFEX"&&!m.has(code))m.set(code,q)}return m},[quotes,products]);
  const productMeta=(q:Quote)=>products[String(q.product_id||"")];
- const quoteName=(q:Quote)=>productMeta(q)?.nombre||names.get(commodities[q.commodity_id||""]||payloadCodeFor(q)||"")||payloadLabelFor(q)||commodities[q.commodity_id||""]||"Commodity";
+ const quoteName=(q:Quote)=>productMeta(q)?.nombre||names.get(productMeta(q)?.codigo||payloadCodeFor(q)||"")||payloadLabelFor(q)||"Commodity";
  const quoteSourceLabel=(q?:Quote)=>{
   if(!q)return "Fuente";
   const marketLabel=q.market==="ROSARIO"?"BCR/CAC · Rosario":q.market==="CHICAGO"?"CBOT · Chicago":q.market==="MATBA_ROFEX"?"Índice continuo MtR":q.market||q.port||"Fuente";
@@ -86,10 +84,10 @@ export default function MercadoPage(){
   return [marketLabel,...flags].join(" · ");
  };
  const quotePrice=(q:Quote)=>{const value=Number(q.price).toLocaleString("es-AR",{minimumFractionDigits:2,maximumFractionDigits:4});if(q.unit?.startsWith("¢"))return `${value} ${q.unit}`;if(q.unit?.startsWith("USD/"))return `USD ${value} / ${q.unit.slice(4)}`;return `${q.currency||"USD"} ${value}${q.unit?` / ${q.unit}`:""}`;};
- const codeFor=(q:Quote)=>productMeta(q)?.codigo||commodities[q.commodity_id||""]||payloadCodeFor(q)||q.commodity_id||"OTRO";
+ const codeFor=(q:Quote)=>productMeta(q)?.codigo||payloadCodeFor(q)||q.commodity_id||"OTRO";
  const nameFor=(q:Quote)=>productMeta(q)?.nombre||names.get(codeFor(q))||payloadLabelFor(q)||codeFor(q);
  const categoryFor=(q:Quote)=>String(productMeta(q)?.categoria||"").toLowerCase();
- const latestByProduct=useMemo(()=>{const m=new Map<string,Quote>();for(const q of quotes){if(q.price==null||["CHICAGO","MATBA_ROFEX"].includes(String(q.market||"").toUpperCase()))continue;const key=String(q.product_id||q.commodity_id||q.id);if(!m.has(key))m.set(key,q);const code=productMeta(q)?.codigo||commodities[q.commodity_id||""];if(code&&!m.has("code:"+code))m.set("code:"+code,q)}return m},[quotes,products,commodities]);
+ const latestByProduct=useMemo(()=>{const m=new Map<string,Quote>();for(const q of quotes){if(q.price==null||["CHICAGO","MATBA_ROFEX"].includes(String(q.market||"").toUpperCase()))continue;const key=String(q.product_id||q.commodity_id||q.id);if(!m.has(key))m.set(key,q);const code=productMeta(q)?.codigo;if(code&&!m.has("code:"+code))m.set("code:"+code,q)}return m},[quotes,products]);
  const cards:Array<{code:string;name:string;q?:Quote}>=Array.from(new Map(Array.from(latestByProduct.values()).filter(q=>q.price!=null).map(q=>[codeFor(q),q])).values()).slice(0,8).map(q=>({code:codeFor(q),name:nameFor(q),q}));
  const tabQuotes=quotes.filter(q=>q.price!=null).filter(q=>{
    const p=String(q.price_type||"").toUpperCase();
@@ -123,7 +121,7 @@ export default function MercadoPage(){
    <section className="market-side-card main-quotes"><div className="market-section-title"><strong>Cotizaciones principales</strong></div><div className="market-mini-head"><span>PRODUCTO</span><span>ÚLTIMO</span><span>VARIACIÓN</span></div>{cards.concat(["ACEITE_SOJA","HARINA_SOJA","SORGO"].map(code=>({code,name:names.get(code)||code,q:latest.get(code)})).filter(row=>row.q?.price!=null)).map(({code,q})=><div className="market-mini-row" key={code}><span>{names.get(code)||code}</span><b>{fmt(q)}</b><em className={(q?.variation||0)>=0?"positive":"negative"}>{variationLabel(q)}</em></div>)}</section>
   </section>
 
-  <section className="market-lower-grid"><MarketTable title="Últimas ofertas en el mercado" items={offers} type="offer"/><MarketTable title="Últimas demandas en el mercado" items={demands} type="demand"/><section className="market-side-stack"><section className="market-side-card"><div className="market-section-title"><strong>FOB / FAS</strong><Link href="/mercado">Ver todos →</Link></div><div className="market-pills">{["FOB","FAS"].map(x=><button type="button" className={tradeCondition===x?"active":""} onClick={()=>setTradeCondition(x)} key={x}>{x}</button>)}</div>{quotes.filter(q=>q.price!=null&&(()=>{const p=String(q.price_type||"").toUpperCase();return tradeCondition==="FOB"?p.startsWith("FOB"):tradeCondition==="FAS"?p.startsWith("FAS"):false})()).slice(0,4).length?quotes.filter(q=>q.price!=null&&(()=>{const p=String(q.price_type||"").toUpperCase();return tradeCondition==="FOB"?p.startsWith("FOB"):tradeCondition==="FAS"?p.startsWith("FAS"):false})()).slice(0,4).map(q=><div className="market-mini-row" key={q.id}><span>{names.get(commodities[q.commodity_id||""]||"")||"Commodity"}</span><b>{q.port||"—"}</b><em>{fmt(q)}</em></div>):<div className="market-empty-small">Sin referencias {tradeCondition} sincronizadas.</div>}</section></section></section>
+  <section className="market-lower-grid"><MarketTable title="Últimas ofertas en el mercado" items={offers} type="offer"/><MarketTable title="Últimas demandas en el mercado" items={demands} type="demand"/><section className="market-side-stack"><section className="market-side-card"><div className="market-section-title"><strong>FOB / FAS</strong><Link href="/mercado">Ver todos →</Link></div><div className="market-pills">{["FOB","FAS"].map(x=><button type="button" className={tradeCondition===x?"active":""} onClick={()=>setTradeCondition(x)} key={x}>{x}</button>)}</div>{quotes.filter(q=>q.price!=null&&(()=>{const p=String(q.price_type||"").toUpperCase();return tradeCondition==="FOB"?p.startsWith("FOB"):tradeCondition==="FAS"?p.startsWith("FAS"):false})()).slice(0,4).length?quotes.filter(q=>q.price!=null&&(()=>{const p=String(q.price_type||"").toUpperCase();return tradeCondition==="FOB"?p.startsWith("FOB"):tradeCondition==="FAS"?p.startsWith("FAS"):false})()).slice(0,4).map(q=><div className="market-mini-row" key={q.id}><span>{productMeta(q)?.nombre||payloadLabelFor(q)||"Commodity"}</span><b>{q.port||"—"}</b><em>{fmt(q)}</em></div>):<div className="market-empty-small">Sin referencias {tradeCondition} sincronizadas.</div>}</section></section></section>
 
   <section className="market-feature-strip"><div><b>📈</b><span><strong>Cotizaciones sincronizadas</strong><small>BCR/CAC · histórico conservado</small></span></div><div><b>🌐</b><span><strong>Mercados globales</strong><small>Chicago, Euronext, Brasil y más</small></span></div><div><b>▤</b><span><strong>Análisis y tendencias</strong><small>Información para mejores decisiones</small></span></div><div><b>🔔</b><span><strong>Datos de mercado</strong><small>Consultá las cotizaciones sincronizadas</small></span></div></section>
  </main>
