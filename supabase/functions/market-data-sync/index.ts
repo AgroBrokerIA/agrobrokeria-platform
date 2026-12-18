@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.112.1";
 const URL=Deno.env.get("SUPABASE_URL")!,ANON=Deno.env.get("SUPABASE_ANON_KEY")!,SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,db=createClient(URL,SERVICE);
 const BCR_LOCAL="https://www.bcr.com.ar/es/mercados/mercado-de-granos/cotizaciones/cotizaciones-locales-0",BCR_FOB="https://www.bcr.com.ar/es/mercados/mercado-de-granos/cotizaciones/cotizaciones-locales-1",BCR_AVAILABLE="https://www.bcr.com.ar/es/mercados/mercado-de-granos/cotizaciones/cotizaciones-locales-2",SOURCE="BCR/CAC";
 const norm=(s:string)=>s.replace(/\s+/g," ").trim();
-function num(s:string){const r=norm(s).replace(/[$u\\$s/tn]/gi,"").trim();if(!r||/^(S\\/C|—|-)$/.test(r))return null;const m=r.match(/-?\\d[\\d.]*,?\\d*/);if(!m)return null;const t=m[0],n=t.includes(",")?Number(t.replace(/\\./g,"").replace(",", ".")):Number(t.replace(/\\./g,""));return Number.isFinite(n)?n:null}
+function num(s:string){const r=norm(s).replace(/[$u\$s\/tn]/gi,"").trim();if(!r||/^(S\/C|—|-)$/.test(r))return null;const m=r.match(/-?\d[\d.]*,?\d*/);if(!m)return null;const t=m[0],n=t.includes(",")?Number(t.replace(/\./g,"").replace(",", ".")):Number(t.replace(/\./g,""));return Number.isFinite(n)?n:null}
 function dateFromText(s:string){const m=norm(s).match(/(\d{1,2}\/\d{1,2}\/\d{4})/);return m?parseStrictDayFirstDate(m[1]):null}
 function documentFromHtml(body:string,errorCode:string):any{const parsed=parseHTML(body) as unknown as {document?:any};if(!parsed.document)throw new Error(errorCode);return parsed.document;}
 function code(s:string){return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase()}
