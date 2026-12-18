@@ -140,6 +140,7 @@ Deno.test("resolves source product labels to exact catalog products", () => {
     ["Maní Runner", "Maní tipo runner"],
     ["Maní Industria", "Maní industria"],
     ["Maní", "Maní"],
+    ["Cebada Forrajera", "Cebada Forrajera"],
     ["Maíz", "Maíz"],
   ];
   for (const [input, expected] of cases) {
