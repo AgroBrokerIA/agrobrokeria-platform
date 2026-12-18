@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
 
     let tokenToStore = refreshToken;
     if (!tokenToStore) {
-      const { data: existing } = await admin.from("google_oauth_tokens").select("refresh_token").eq("provider", "google").maybeSingle();
+      const { data: existing } = await admin.from("google_oauth_tokens").select("refresh_token").eq("provider", "google").eq("connected_company_id", stateRow.company_id).is("revoked_at", null).maybeSingle();
       tokenToStore = existing?.refresh_token || null;
     }
 
@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
       connected_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       revoked_at: null,
-    }, { onConflict: "provider" });
+    }, { onConflict: "provider,connected_company_id" });
 
     if (upsertError) throw new Error("GOOGLE_TOKEN_STORE_FAILED");
     return redirectToApp(req, "connected");
