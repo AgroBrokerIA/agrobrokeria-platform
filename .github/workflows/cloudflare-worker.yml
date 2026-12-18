@@ -65,3 +65,20 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ (secrets.CLOUDFLARE_API_TOKEN || secrets.CF_API_TOKEN || secrets.CLOUDFLARE_TOKEN) }}
         run: npx wrangler deploy
+
+      - name: Verify production Worker health
+        if: steps.cloudflare-auth.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          for attempt in {1..10}; do
+            if curl --fail --silent --show-error https://agrobrokeria.com.ar/api/health -o /tmp/agrobrokeria-health.json; then
+              if grep -q '"ok":true' /tmp/agrobrokeria-health.json; then
+                cat /tmp/agrobrokeria-health.json
+                exit 0
+              fi
+            fi
+            sleep 6
+          done
+          cat /tmp/agrobrokeria-health.json || true
+          echo "::error::Cloudflare Worker deployed but the production health endpoint did not become ready."
+          exit 1
