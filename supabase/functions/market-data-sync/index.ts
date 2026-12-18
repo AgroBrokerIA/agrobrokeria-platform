@@ -171,7 +171,7 @@ async function parseBuenosAires(body:string,runId:string){
  return saved;
 }
 const BCR_BULLETIN="https://www.bcr.com.ar/es/mercados/boletin-diario/mercado-de-granos";
-const BCBA_CHAMBER="https://www.bolsadecereales.com/camara-arbitral";
+
 async function parseBcrBulletinChambers(body:string,runId:string){
  const d=documentFromHtml(body,"BCR_BULLETIN_HTML_PARSE_ERROR");
  const link=(Array.from(d.querySelectorAll("a[href]")) as any[])
@@ -279,83 +279,6 @@ async function parseBcrBulletinChambers(body:string,runId:string){
   }
  }
  if(saved===0)throw new Error("BCR_BULLETIN_CAC_NO_QUOTES_PARSED");
- return saved;
-}
-async function parseBuenosAiresChamber(body:string,runId:string){
- const d=documentFromHtml(body,"BCBA_CHAMBER_HTML_PARSE_ERROR");
- const text=norm(d.body?.textContent||"");
- const labeledDate=text.match(/(?:Fecha|Precios Cámara del día)\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i)?.[1]||null;
- const inputDate=(Array.from(d.querySelectorAll("input")) as any[])
-  .map(input=>norm(input.getAttribute("value")||input.value||""))
-  .find(value=>/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(value)||/^\d{4}-\d{2}-\d{2}$/.test(value))||null;
- const dateValue=labeledDate||inputDate;
- const explicitDate=dateValue
-  ? dateFromText(/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue.slice(8,10)+"/"+dateValue.slice(5,7)+"/"+dateValue.slice(0,4):dateValue)
-  : null;
- const sectionByTitle:Record<string,{market:string;port:string;label:string}> = {
-  "DARSENA":{market:"BUENOS_AIRES",port:"DARSENA",label:"Dársena"},
-  "QUEQUEN":{market:"BUENOS_AIRES",port:"QUEQUEN",label:"Quequén"},
-  "ROSARIO":{market:"ROSARIO",port:"ROSARIO",label:"Rosario"},
-  "BAHIA BLANCA":{market:"BAHIA_BLANC",port:"BAHIA_BLANCA",label:"Bahía Blanca"},
-  "CORDOBA":{market:"CORDOBA",port:"CORDOBA",label:"Córdoba"},
- };
- const ordered=Array.from(d.querySelectorAll("h1,h2,h3,h4,h5,strong,b,div,p,span,table")) as any[];
- let section:{market:string;port:string;label:string}|null=null;
- let saved=0;
- for(const node of ordered){
-  const tagName=String(node.tagName||"").toUpperCase();
-  if(tagName!=="TABLE"){
-   const title=code(norm(node.textContent||""));
-   if(sectionByTitle[title])section=sectionByTitle[title];
-   else if(/^H[1-5]$/.test(tagName)&&title!=="CAMARA ARBITRAL")section=null;
-   continue;
-  }
-  if(!section)continue;
-  const tableText=code(norm(node.textContent||""));
-  const currency=tableText.includes("DOLARES/TN")?"USD":tableText.includes("PESOS/TN")?"ARS":null;
-  if(!currency)continue;
-  const marketDate=dateFromText(tableText)||explicitDate;
-  if(!marketDate)continue;
-  const rows=(Array.from(node.querySelectorAll("tr")) as any[])
-   .map(tr=>(Array.from(tr.querySelectorAll("th,td")) as any[]).map(cell=>norm(cell.textContent||"")))
-   .filter(row=>row.length>0);
-  const headerIndex=rows.findIndex(row=>row.some(cell=>code(cell)==="ACTUAL")&&row.some(cell=>code(cell)==="ANTERIOR"));
-  if(headerIndex<0)continue;
-  const actualIndex=rows[headerIndex].findIndex(cell=>code(cell)==="ACTUAL");
-  const valueIndex=actualIndex>0?actualIndex:1;
-  for(const cells of rows.slice(headerIndex+1)){
-   const productLabel=cells[0]||"";
-   const normalized=normalizeBccbaProductLabel(productLabel);
-   if(!normalized)continue;
-   const value=num(cells[valueIndex]||"");
-   if(value===null||value<=0)continue;
-   const previous=num(cells[valueIndex+1]||"");
-   const commodity=normalized.commodity;
-   const id=await commodityId(commodity);
-   saved+=await save({
-    source:"Bolsa de Cereales de Buenos Aires - Cámara Arbitral",
-    source_reference:BCBA_CHAMBER,
-    market_date:marketDate,
-    published_at:null,
-    commodity_id:id,
-    product_id:null,
-    variety:normalized.variety,
-    position:"SPOT",
-    market:section.market,
-    port:section.port,
-    price_type:"PIZARRA_CAC",
-    price:value,
-    currency,
-    unit:"T",
-    status:"VALID",
-    freshness:"UPDATED",
-    previous_value:previous,
-    variation:previous!==null?value-previous:null,
-    payload:{product:productLabel,section:section.label,table_currency:currency,raw_cells:cells,official_chamber:true,run_id:runId}
-   });
-  }
- }
- if(saved===0)throw new Error(explicitDate?"BCBA_CHAMBER_NO_VALID_QUOTES_PARSED":"BCBA_CHAMBER_MARKET_DATE_UNVERIFIED");
  return saved;
 }
 async function parseCordoba(body:string,runId:string){
