@@ -188,7 +188,7 @@ async function parseBcrBulletinChambers(body:string,runId:string){
  const pdf=await task.promise;
  const page=await pdf.getPage(1);
  const content=await page.getTextContent();
- const grouped=new Map<number,{x:number;text:string}[]>();
+ const grouped=new Map<number,{x:number;width:number;text:string}[]>();
  for(const item of content.items as any[]){
   if(!item.str||!item.str.trim())continue;
   const y=Math.round(item.transform?.[5]||0);
