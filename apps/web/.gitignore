@@ -41,3 +41,7 @@ yarn-error.log*
 next-env.d.ts
 
 .secrets/
+
+# Cloudflare OpenNext build artifacts
+.open-next/
+.wrangler/
