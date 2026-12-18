@@ -18,7 +18,7 @@ let recordsSeen=0;
 let recordsSaved=0;
 let duplicateRecordsSkipped=0;
 let unmappedCommodityRecords=0;
-async function save(q:any){recordsSeen++;if(!q.commodity_id&&!q.product_id){unmappedCommodityRecords++;return 0}const stable={source:q.source,source_reference:q.source_reference,market_date:q.market_date,commodity_id:q.commodity_id,product_id:q.product_id,variety:q.variety,position:q.position,market:q.market,port:q.port,price_type:q.price_type,price:q.price,currency:q.currency,unit:q.unit,orientative_terms:q.price_type==="PRECIO_ORIENTATIVO"?{raw_value:q.payload?.raw_value??null,delivery_terms:q.payload?.delivery_terms??null}:null};const fp=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(stable)));q.fingerprint=Array.from(new Uint8Array(fp)).map(b=>b.toString(16).padStart(2,"0")).join("");const {data,error}=await db.from("market_quotes").upsert(q,{onConflict:"fingerprint",ignoreDuplicates:true}).select("id");if(error)throw error;const inserted=data?.length??0;if(inserted===0)duplicateRecordsSkipped++;else recordsSaved+=inserted;return inserted}
+async function save(q:any){recordsSeen++;if(q.product_id==null&&q.commodity_id){const {data:mapping,error:mappingError}=await db.from("commodity_product_map").select("product_id").eq("commodity_id",q.commodity_id).maybeSingle();if(mappingError)throw mappingError;q.product_id=mapping?.product_id??null}if(!q.commodity_id&&!q.product_id){unmappedCommodityRecords++;return 0}const stable={source:q.source,source_reference:q.source_reference,market_date:q.market_date,commodity_id:q.commodity_id,product_id:q.product_id,variety:q.variety,position:q.position,market:q.market,port:q.port,price_type:q.price_type,price:q.price,currency:q.currency,unit:q.unit,orientative_terms:q.price_type==="PRECIO_ORIENTATIVO"?{raw_value:q.payload?.raw_value??null,delivery_terms:q.payload?.delivery_terms??null}:null};const fp=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(stable)));q.fingerprint=Array.from(new Uint8Array(fp)).map(b=>b.toString(16).padStart(2,"0")).join("");const {data,error}=await db.from("market_quotes").upsert(q,{onConflict:"fingerprint",ignoreDuplicates:true}).select("id");if(error)throw error;const inserted=data?.length??0;if(inserted===0)duplicateRecordsSkipped++;else recordsSaved+=inserted;return inserted}
 async function html(url:string){const origin=new globalThis.URL(url).origin;const r=await fetch(url,{headers:{"user-agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36","accept":"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8","accept-language":"es-AR,es;q=0.9,en;q=0.8","referer":origin+"/","origin":origin}});if(!r.ok)throw new Error("SOURCE_HTTP_"+r.status);return await r.text()}
 async function authorized(req:Request){
  const cron=Deno.env.get("CRON_SECRET"),a=req.headers.get("authorization")||"";
@@ -35,7 +35,7 @@ async function authorized(req:Request){
  const {data:admin,error:adminError}=await db.from("platform_admins").select("user_id").eq("user_id",user.id).maybeSingle();
  return !adminError&&!!admin;
 }
-async function parseLocal(body:string,runId:string){const d=documentFromHtml(body,"BCR_HTML_PARSE_ERROR");const rows=(Array.from(d.querySelectorAll("tr")) as any[]);let dates:string[]=[],saved=0;for(const tr of rows){const cells=(Array.from(tr.querySelectorAll("th,td")) as any[]).map(x=>norm(x.textContent||""));if(cells.some(x=>/Fecha Negociación/i.test(x))){dates=cells.map(dateFromText).filter((x):x is string=>!!x);continue}const idx=cells.findIndex(x=>normalizeBcrCommodityLabel(x)!==null);if(idx<0||!dates.length)continue;const commodity=normalizeBcrCommodityLabel(cells[idx])!,id=await commodityId(commodity),values=cells.slice(idx+1),offset=num(values[0])===null?1:0,value=num(values[offset]),prev=num(values[offset+1]);if(value==null)continue;saved+=await save({source:SOURCE,source_reference:BCR_LOCAL,market_date:dates[0],published_at:null,commodity_id:id,product_id:null,variety:null,position:"SPOT",market:"ROSARIO",port:"ROSARIO",price_type:"PIZARRA_CAC",price:value,currency:"ARS",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:prev,variation:value!==null&&prev!==null?value-prev:null,payload:{commodity,dates,raw_cells:cells,run_id:runId}})}return saved}
+async function parseLocal(body:string,runId:string){const d=documentFromHtml(body,"BCR_HTML_PARSE_ERROR");const rows=(Array.from(d.querySelectorAll("tr")) as any[]);let dates:string[]=[],saved=0;for(const tr of rows){const cells=(Array.from(tr.querySelectorAll("th,td")) as any[]).map(x=>norm(x.textContent||""));if(cells.some(x=>/Fecha Negociación/i.test(x))){dates=cells.map(dateFromText).filter((x):x is string=>!!x);continue}const idx=cells.findIndex(x=>normalizeBcrCommodityLabel(x)!==null);if(idx<0||!dates.length)continue;const commodity=normalizeBcrCommodityLabel(cells[idx])!,id=await commodityId(commodity),values=cells.slice(idx+1),offset=num(values[0])===null?1:0,value=num(values[offset]),prev=num(values[offset+1]);if(value==null||value<=0)continue;saved+=await save({source:SOURCE,source_reference:BCR_LOCAL,market_date:dates[0],published_at:null,commodity_id:id,product_id:null,variety:null,position:"SPOT",market:"ROSARIO",port:"ROSARIO",price_type:"PIZARRA_CAC",price:value,currency:"ARS",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:prev,variation:value!==null&&prev!==null?value-prev:null,payload:{commodity,dates,raw_cells:cells,run_id:runId}})}return saved}
 async function parseAvailable(body:string,runId:string){
  const d=documentFromHtml(body,"BCR_HTML_PARSE_ERROR");
  const rows=(Array.from(d.querySelectorAll("tr")) as any[]);let commodity="",marketDate:string|null=null,saved=0;
@@ -45,7 +45,7 @@ async function parseAvailable(body:string,runId:string){
   const dateCell=cells.find(x=>/\d{2}\/\d{2}\/\d{4}/.test(x));if(dateCell)marketDate=dateFromText(dateCell)||marketDate;
   const heading=cells.map(normalizeBcrCommodityLabel).find((x):x is string=>!!x);if(heading){commodity=heading;continue}
   if(!commodity||!marketDate||cells.length<2)continue;
-  const priceText=cells[cells.length-1],value=num(priceText);if(value==null)continue;
+  const priceText=cells[cells.length-1],value=num(priceText);if(value==null||value<=0)continue;
   const currency=/u\$s|USD/i.test(priceText)?"USD":"ARS";
   const delivery=cells.slice(1,-1).filter(Boolean).join(" · ");
   const destination=cells[0]||"ROSARIO";
@@ -67,8 +67,8 @@ async function parseBahiaBlanca(body:string,runId:string,orientative=false){
  for(const tr of (Array.from(d.querySelectorAll("tr")) as any[])){
   const cells=(Array.from(tr.querySelectorAll("th,td")) as any[]).map(cellText);if(cells.length<2)continue;
   const product=cells[0];if(!productPattern.test(product))continue;
-  const raw=cells.slice(1).join(" ");const value=num(raw);if(value===null)continue;
-  const currency=/u\s?\$\s?s|us\$|usd/i.test(raw)?"USD":"ARS";
+  const raw=cells.slice(1).join(" ");const value=num(raw);if(value===null||value<=0)continue;
+  const currency=/(?:u\s?\$\s?s|us\$|usd|\bus\s*\/\s*(?:tn|ton|tonelada)\b)/i.test(raw)?"USD":"ARS";
   const type=orientative?"PRECIO_ORIENTATIVO":currency==="USD"?"FOB_MINAGRI":"FAS_THEORETICAL";
   const rowDate=pageDate(cells.join(" ")+ " "+pageText);
   const id=await commodityId(commodityCode(product));
@@ -149,7 +149,7 @@ async function parseBuenosAires(body:string,runId:string){
    for(const cells of rows.slice(fobHeaderIndex+1)){
     const position=cells[0]||"";if(!/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\d{2}$/i.test(position))continue;
     for(let i=1;i<Math.min(cells.length,productColumns.length);i++){
-     const product=productColumns[i],value=num(cells[i]);if(!product||value===null)continue;
+     const product=productColumns[i],value=num(cells[i]);if(!product||value===null||value<=0)continue;
      const id=await commodityId(commodityCode(product));
      saved+=await save({source:"Bolsa de Cereales de Buenos Aires",source_reference:BCBA_QUOTES,market_date:marketDate,commodity_id:id,product_id:null,variety:null,position,market:"BUENOS_AIRES",port:null,price_type:"FOB_MINAGRI",price:value,currency:"USD",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:null,variation:null,payload:{product,position,table:"FOB_LEY_21453",raw_cells:cells,run_id:runId}});
     }
@@ -161,7 +161,7 @@ async function parseBuenosAires(body:string,runId:string){
     const productCell=cells.find(x=>!!productFor(x));if(!productCell)continue;
     const product=productFor(productCell)!;const productIndex=cells.indexOf(productCell);
     const values=cells.slice(productIndex+1).map(num).filter((v):v is number=>v!==null);
-    const value=values[0];if(value===undefined)continue;
+    const value=values[0];if(value===undefined||value<=0)continue;
     const id=await commodityId(commodityCode(product));
     saved+=await save({source:"Bolsa de Cereales de Buenos Aires",source_reference:BCBA_QUOTES,market_date:marketDate,commodity_id:id,product_id:null,variety:null,position:"SPOT",market:"BUENOS_AIRES",port:null,price_type:"FAS_THEORETICAL",price:value,currency:"ARS",unit:"T",status:"VALID",freshness:"UPDATED",previous_value:values[1]??null,variation:values[1]!==undefined?value-values[1]:null,payload:{product,table:"FAS_RES_42_2007",raw_cells:cells,run_id:runId}});
    }
@@ -209,7 +209,7 @@ async function parseCordoba(body:string,runId:string){
    const estimated=/S\/N|S\/C|estimad/i.test(snippet);
    const id=await commodityId(product.commodity);
    for(const selected of prices){
-    const value=num(selected[2]);if(value===null)continue;
+    const value=num(selected[2]);if(value===null||value<=0)continue;
     const currency=selected[1].toUpperCase()==="$"?"ARS":"USD";
     const key=[sectionConfig.market,sectionConfig.port,product.commodity,product.variety||"",marketDate,currency,value].join("|");
     if(seen.has(key))continue;seen.add(key);
