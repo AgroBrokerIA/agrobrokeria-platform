@@ -86,6 +86,8 @@ export function normalizeBccbaProductLabel(label: string): { commodity: string; 
   if (value.startsWith("TRIGO ART 12")) return { commodity: "Trigo", variety: "ART_12" };
   if (value.startsWith("MANI INDUSTRIA")) return { commodity: "Maní", variety: "INDUSTRIA" };
   if (value.startsWith("MANI RUNNER")) return { commodity: "Maní", variety: "RUNNER" };
+  if (value.startsWith("CEBADA FORRAJERA")) return { commodity: "Cebada", variety: "FORRAJERA" };
+  if (value === "CEBADA") return { commodity: "Cebada", variety: null };
   if (value === "TRIGO") return { commodity: "Trigo", variety: null };
   if (value === "MAIZ") return { commodity: "Maíz", variety: null };
   if (value === "GIRASOL") return { commodity: "Girasol", variety: null };
@@ -104,6 +106,7 @@ export function catalogProductNameFromMarketLabel(label: string): string {
     "MANI RUNNER": "Maní tipo runner",
     "MANI INDUSTRIA": "Maní industria",
     "MANI": "Maní",
+    "CEBADA FORRAJERA": "Cebada Forrajera",
   };
   return aliases[value] ?? label.trim();
 }
