@@ -152,12 +152,17 @@ Deno.serve(async(req:Request)=>{
   try{
     const url=Deno.env.get("SUPABASE_URL"),serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),anonKey=Deno.env.get("SUPABASE_ANON_KEY");
     if(!url||!serviceKey||!anonKey)return json({error:"SUPABASE_ENV_NOT_CONFIGURED"},503);
-    const sb=createClient(url,serviceKey),secret=Deno.env.get("CRON_SECRET"),authorization=req.headers.get("authorization")||"";
+    const sb=createClient(url,serviceKey),secret=Deno.env.get("CRON_SECRET")||"",authorization=req.headers.get("authorization")||"";
     const bearerToken=authorization.replace(/^Bearer\\s+/i,"");
     const supplied=req.headers.get("x-cron-secret")||bearerToken;
-    const isCron=(!!secret&&(supplied===secret||bearerToken===secret))||bearerToken===serviceKey;
+    let isCron=(!!secret&&(supplied===secret||bearerToken===secret))||bearerToken===serviceKey;
+    if(!isCron&&supplied){
+      const {data:validCronSecret,error:cronSecretError}=await sb.rpc("validar_cron_secret_verificaciones",{p_token:supplied});
+      if(cronSecretError)throw new Error("CRON_SECRET_VALIDATION_FAILED");
+      isCron=validCronSecret===true;
+    }
     const body=await req.json().catch(()=>({}));
-    let ownCompanyIds:string[]=[],isAdmin=false,actorToken=secret||serviceKey;
+    let ownCompanyIds:string[]=[],isAdmin=false,actorToken=isCron?(supplied||serviceKey):serviceKey;
     if(!isCron){
       const token=authorization.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return json({error:"AUTH_REQUIRED"},401);
       const userClient=createClient(url,anonKey,{global:{headers:{Authorization:`Bearer ${token}`}}});
