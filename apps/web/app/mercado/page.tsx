@@ -13,9 +13,6 @@ const fmt=(q?:Quote|null)=>q?.price==null?"Sin cotización":`${q.currency||"Mone
 const pct=(q?:Quote|null)=>q?.price!=null&&q.previous_value!=null&&Number(q.previous_value)!==0?((Number(q.price)-Number(q.previous_value))/Number(q.previous_value))*100:null;
 const variationLabel=(q?:Quote|null,empty="—")=>{const value=pct(q);return value==null?empty:`${value>=0?"+":""}${value.toFixed(2)}%`};
 const productName=(p:Pub)=>Array.isArray(p.productos)?p.productos[0]?.nombre||"Commodity":p.productos?.nombre||"Commodity";
-const publicationType=(p:Pub)=>String(p.tipo||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toUpperCase();
-const isDemandPublication=(p:Pub)=>["COMPRA","DEMANDA","BUY","PURCHASE","NECESIDAD"].includes(publicationType(p));
-const isOfferPublication=(p:Pub)=>["VENTA","OFERTA","SELL","SELLING"].includes(publicationType(p));
 
 export default function MercadoPage(){
  const[quotes,setQuotes]=useState<Quote[]>([]),[products,setProducts]=useState<Record<string,ProductMeta>>({}),[offers,setOffers]=useState<Pub[]>([]),[demands,setDemands]=useState<Pub[]>([]);
@@ -23,16 +20,17 @@ export default function MercadoPage(){
  async function load(){
   setLoading(true);setError("");
   const quoteMarkets=["CHICAGO","BAHIA_BLANCA","BAHIA_BLANC","ROSARIO","CORDOBA","BUENOS_AIRES","ARGENTINA","MATBA_ROFEX","EURONEXT","BRASIL","PARIS"];
-  const [quoteResults,pr,prod]=await Promise.all([
+  const [quoteResults,offerResult,demandResult,prod]=await Promise.all([
    Promise.all(quoteMarkets.map(market=>supabase.from("market_quotes").select("id,source,market_date,obtained_at,price,currency,unit,price_type,position,market,port,freshness,status,commodity_id,product_id,variation,previous_value,payload").eq("market",market).or("status.is.null,status.neq.INVALID").order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(300))),
-   supabase.from("publicaciones").select("id,tipo,cantidad_tn,precio_tn,provincia,localidad,puerto,creada_en,productos(nombre)").in("estado",["PUBLICADA","ACTIVA"]).order("creada_en",{ascending:false}).limit(40),
+   supabase.from("publicaciones").select("id,tipo,cantidad_tn,precio_tn,provincia,localidad,puerto,creada_en,productos(nombre)").in("estado",["PUBLICADA","ACTIVA"]).in("tipo",["VENTA","OFERTA","SELL","SELLING"]).order("creada_en",{ascending:false}).limit(5),
+   supabase.from("publicaciones").select("id,tipo,cantidad_tn,precio_tn,provincia,localidad,puerto,creada_en,productos(nombre)").in("estado",["PUBLICADA","ACTIVA"]).in("tipo",["COMPRA","DEMANDA","BUY","PURCHASE","NECESIDAD"]).order("creada_en",{ascending:false}).limit(5),
    supabase.from("productos").select("id,codigo,nombre,categoria").eq("activo",true).order("nombre")
   ]);
   const quoteError=quoteResults.find(result=>result.error)?.error;
-  if(quoteError||pr.error||prod.error)setError(quoteError?.message||pr.error?.message||prod.error?.message||"No se pudo cargar mercado.");
+  if(quoteError||offerResult.error||demandResult.error||prod.error)setError(quoteError?.message||offerResult.error?.message||demandResult.error?.message||prod.error?.message||"No se pudo cargar mercado.");
   setQuotes(quoteResults.flatMap(result=>result.data||[]).filter((quote:any)=>quote.status!=="INVALID").sort((a,b)=>String(b.market_date).localeCompare(String(a.market_date))||String(b.obtained_at).localeCompare(String(a.obtained_at))) as Quote[]);
   setProducts(Object.fromEntries((prod.data||[]).map((x:any)=>[String(x.id),x as ProductMeta])));
-  const pubs=(pr.data||[]) as Pub[];setOffers(pubs.filter(isOfferPublication).slice(0,5));setDemands(pubs.filter(isDemandPublication).slice(0,5));setLoading(false);
+  setOffers((offerResult.data||[]) as Pub[]);setDemands((demandResult.data||[]) as Pub[]);setLoading(false);
  }
  useEffect(()=>{const params=new URLSearchParams(window.location.search);const tab=params.get("tab");if(tab&&["Granos","Aceites","Harinas","Subproductos","FOB","FAS","Futuros","Mercados internacionales"].includes(tab))setMarketTab(tab);void load()},[]);
  async function sync(){
