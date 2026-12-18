@@ -28,8 +28,8 @@ export async function POST(req: NextRequest) {
       if(!participant && v.creador_profile_id!==user.id) return NextResponse.json({error:"OPERATION_ACCESS_DENIED"},{status:403});
     }
 
-    const {data:stored}=await admin.from("google_oauth_tokens").select("refresh_token").eq("provider","google").eq("connected_by",user.id).eq("connected_company_id",companyId).is("revoked_at",null).maybeSingle();
-    const clientId=process.env.GOOGLE_CLIENT_ID,clientSecret=process.env.GOOGLE_CLIENT_SECRET,refreshToken=stored?.refresh_token||process.env.GOOGLE_REFRESH_TOKEN;
+    const {data:stored}=await admin.from("google_oauth_tokens").select("refresh_token").eq("provider","google").eq("connected_company_id",companyId).is("revoked_at",null).maybeSingle();
+    const clientId=process.env.GOOGLE_CLIENT_ID,clientSecret=process.env.GOOGLE_CLIENT_SECRET,refreshToken=stored?.refresh_token||null;
     if(!clientId||!clientSecret||!refreshToken) return NextResponse.json({error:"GOOGLE_CREDENTIALS_PENDING",detail:"Faltan credenciales OAuth de producción."},{status:409});
 
     const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"})});
