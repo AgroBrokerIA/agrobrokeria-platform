@@ -449,12 +449,10 @@ export default function OperacionesPage() {
   }
 
   async function cargarIntermediariosDisponibles() {
-    const { data: empresas, error } = await supabase
-      .from("empresas")
-      .select("id, razon_social, nombre_comercial, cuit, tipo_empresa, activa")
-      .eq("tipo_empresa", "INTERMEDIARIO")
-      .eq("activa", true)
-      .order("razon_social", { ascending: true });
+    const { data: empresas, error } = await supabase.rpc(
+      "listar_empresas_directorio_publico",
+      { p_tipo_empresa: "INTERMEDIARIO" }
+    );
 
     if (error) {
       console.error(error);
@@ -566,12 +564,12 @@ export default function OperacionesPage() {
       const publicationIds = [...new Set(operacionesNormalizadas.flatMap((item) => [item.publicacion_compra_id, item.publicacion_venta_id]).filter(Boolean))] as string[];
       const meta: Record<string, OperacionMeta> = {};
       if (publicationIds.length) {
-        const { data: pubs } = await supabase.from("publicaciones").select("id, empresa_id, producto_id, provincia, localidad, puerto").in("id", publicationIds);
+        const { data: pubs } = await supabase.from("publicaciones").select("id, empresa_id, intermediario_empresa_id, producto_id, provincia, localidad, puerto").in("id", publicationIds);
         const productIds = [...new Set((pubs || []).map((p: any) => p.producto_id).filter(Boolean))];
-        const companyIds = [...new Set((pubs || []).map((p: any) => p.empresa_id).filter(Boolean))];
+        const companyIds = [...new Set((pubs || []).flatMap((p: any) => [p.empresa_id,p.intermediario_empresa_id]).filter(Boolean))];
         const [{ data: products }, { data: companies }] = await Promise.all([
           productIds.length ? supabase.from("productos").select("id,nombre").in("id", productIds) : Promise.resolve({ data: [] as any[] }),
-          companyIds.length ? supabase.from("empresas").select("id,razon_social,nombre_comercial").in("id", companyIds) : Promise.resolve({ data: [] as any[] }),
+          companyIds.length ? supabase.rpc("listar_empresas_directorio_publico",{p_empresa_ids:companyIds}) : Promise.resolve({ data: [] as any[] }),
         ]);
         const productMap = new Map((products || []).map((p: any) => [String(p.id), String(p.nombre || "Producto")]));
         const companyMap = new Map((companies || []).map((x: any) => [String(x.id), String(x.nombre_comercial || x.razon_social || "Empresa registrada")]));
@@ -581,7 +579,7 @@ export default function OperacionesPage() {
           const compra = op.publicacion_compra_id ? pubMap.get(op.publicacion_compra_id) : null;
           const origen = venta ? [venta.localidad, venta.provincia, venta.puerto].filter(Boolean).join(" · ") : "No informado";
           const destino = compra ? [compra.localidad, compra.provincia, compra.puerto].filter(Boolean).join(" · ") : "No informado";
-          const counterpart = compra && venta ? (companyMap.get(String(venta.empresa_id)) || companyMap.get(String(compra.empresa_id)) || "Contraparte registrada") : "No informado";
+          const counterpart = compra && venta ? (companyMap.get(String(venta.empresa_id)) || companyMap.get(String(venta.intermediario_empresa_id)) || companyMap.get(String(compra.empresa_id)) || companyMap.get(String(compra.intermediario_empresa_id)) || "Contraparte registrada") : "No informado";
           meta[op.id] = { producto: productMap.get(String((venta || compra)?.producto_id)) || "Producto registrado", origen, destino, contraparte: counterpart };
         }
       }
