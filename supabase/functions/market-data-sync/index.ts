@@ -222,12 +222,12 @@ async function parseBcrBulletinChambers(body:string,runId:string){
    let joined="";
    for(let j=i;j<Math.min(i+4,header.items.length);j++){
     joined+=" "+code(header.items[j].text);
-    if(spec.term.startsWith(joined.trim()))continue;
     if(joined.trim().startsWith(spec.term)){
      const first=header.items[i],last=header.items[j];
      return {...spec,x:first.x,center:(first.x+last.x+last.width)/2};
     }
-    if(!joined.trim().startsWith(spec.term.slice(0,joined.trim().length)))break;
+    if(spec.term.startsWith(joined.trim()))continue;
+    break;
    }
   }
   return null;
