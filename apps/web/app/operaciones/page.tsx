@@ -566,7 +566,7 @@ export default function OperacionesPage() {
       if (publicationIds.length) {
         const { data: pubs } = await supabase.from("publicaciones").select("id, empresa_id, intermediario_empresa_id, producto_id, provincia, localidad, puerto").in("id", publicationIds);
         const productIds = [...new Set((pubs || []).map((p: any) => p.producto_id).filter(Boolean))];
-        const companyIds = [...new Set((pubs || []).flatMap((p: any) => [p.empresa_id,p.intermediario_empresa_id]).filter(Boolean))];
+        const companyIds = [...new Set((pubs || []).flatMap((p: any) => [p.empresa_id,p.intermediario_empresa_id]).filter((id): id is string => typeof id === "string" && id.length > 0))];
         const [{ data: products }, { data: companies }] = await Promise.all([
           productIds.length ? supabase.from("productos").select("id,nombre").in("id", productIds) : Promise.resolve({ data: [] as any[] }),
           companyIds.length ? supabase.rpc("listar_empresas_directorio_publico",{p_empresa_ids:companyIds}) : Promise.resolve({ data: [] as any[] }),
