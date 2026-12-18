@@ -21,7 +21,7 @@ export default function MercadoPage(){
   setLoading(true);setError("");
   const quoteMarkets=["CHICAGO","BAHIA_BLANCA","BAHIA_BLANC","ROSARIO","CORDOBA","BUENOS_AIRES","ARGENTINA","MATBA_ROFEX","EURONEXT","BRASIL","PARIS"];
   const [quoteResults,pr,prod]=await Promise.all([
-   Promise.all(quoteMarkets.map(market=>supabase.from("market_quotes").select("id,source,market_date,obtained_at,price,currency,unit,price_type,undefined").eq("market",market).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(300))),
+   Promise.all(quoteMarkets.map(market=>supabase.from("market_quotes").select("id,source,market_date,obtained_at,price,currency,unit,price_type,position,market,port,freshness,status,commodity_id,product_id,variation,previous_value,payload").eq("market",market).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).limit(300))),
    supabase.from("publicaciones").select("id,tipo,cantidad_tn,precio_tn,provincia,localidad,puerto,creada_en,productos(nombre)").eq("estado","PUBLICADA").order("creada_en",{ascending:false}).limit(12),
    supabase.from("productos").select("id,codigo,nombre,categoria").eq("activo",true).order("nombre")
   ]);
