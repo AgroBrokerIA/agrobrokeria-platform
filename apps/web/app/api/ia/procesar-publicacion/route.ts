@@ -162,7 +162,7 @@ export async function POST(request: Request) {
       publicacionId,
       usuarioId: user.id,
       cantidadCompatibilidades: (resultados || []).length,
-      oportunidades: (resultados || []).filter((r: { status?: string }) => r.status === "MATCHED").length,
+      oportunidades: (resultados || []).filter((r: { match_score?: number }) => Number(r.match_score || 0) >= 80).length,
       compatibilidades: resultados || [],
     });
   } catch (error) {
