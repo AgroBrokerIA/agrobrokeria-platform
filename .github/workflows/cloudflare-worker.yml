@@ -37,7 +37,7 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
 
       - name: Install application dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Build Next.js for Cloudflare Workers
         run: npx opennextjs-cloudflare build
