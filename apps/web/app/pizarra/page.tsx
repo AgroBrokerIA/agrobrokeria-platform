@@ -25,7 +25,7 @@ export default function PizarraPage(){
   const pageSize=1000;
   const all:Quote[]=[];
   for(let from=0;;from+=pageSize){
-   const{data,error}=await supabase.from("market_quotes").select("id,price,currency,unit,price_type,market_date,obtained_at,variation,previous_value,position,freshness,status,commodity_id,product_id,market,port,payload").in("market",marketAliases).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).order("id",{ascending:true}).range(from,from+pageSize-1);
+   const{data,error}=await supabase.from("market_quotes").select("id,price,currency,unit,price_type,market_date,obtained_at,variation,previous_value,position,freshness,status,commodity_id,product_id,market,port,payload").or("status.is.null,status.neq.INVALID").in("market",marketAliases).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).order("id",{ascending:true}).range(from,from+pageSize-1);
    if(error)return{data:all,error};
    const batch=(data||[]) as Quote[];
    all.push(...batch);
