@@ -133,6 +133,7 @@ Deno.test("normalizes BCCBA product names to the commodity catalog", () => {
 });
 
 // Regression coverage for source labels with accents and mixed case.
+// Regression test for accent normalization and exact product resolution.
 Deno.test("resolves source product labels to exact catalog products", () => {
   const cases: Array<[string, string]> = [
     ["Expeller de Soja", "Expeller de soja"],
