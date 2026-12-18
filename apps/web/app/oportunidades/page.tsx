@@ -107,12 +107,14 @@ export default function OportunidadesPage(){
     if(ownIsBuy?!isSell(other.tipo):!isBuy(other.tipo))return false;
     if(norm(own.productos?.nombre)!==norm(other.productos?.nombre))return false;
     if(own.moneda_id&&other.moneda_id&&own.moneda_id!==other.moneda_id)return false;
-    const counterpartCompanyIds=[other.empresas?.empresa_company_id,other.empresas?.intermediario_company_id,other.empresas?.publicador_company_id].filter((value):value is string=>Boolean(value));
-    return candidates.some(candidate=>counterpartCompanyIds.includes(candidate.empresa_id));
+    const buyerPublication=ownIsBuy?own:other;
+    const buyerCompanyIds=[buyerPublication.empresas?.empresa_company_id,buyerPublication.empresas?.intermediario_company_id,buyerPublication.empresas?.publicador_company_id].filter((value):value is string=>Boolean(value));
+    return candidates.some(candidate=>buyerCompanyIds.includes(candidate.empresa_id));
    });
    return counterparts.flatMap(other=>{
-    const counterpartCompanyIds=[other.empresas?.empresa_company_id,other.empresas?.intermediario_company_id,other.empresas?.publicador_company_id].filter((value):value is string=>Boolean(value));
-    const candidate=candidates.find(x=>counterpartCompanyIds.includes(x.empresa_id));
+    const buyerPublication=ownIsBuy?own:other;
+    const buyerCompanyIds=[buyerPublication.empresas?.empresa_company_id,buyerPublication.empresas?.intermediario_company_id,buyerPublication.empresas?.publicador_company_id].filter((value):value is string=>Boolean(value));
+    const candidate=candidates.find(x=>buyerCompanyIds.includes(x.empresa_id));
     if(!candidate||!candidate.recomendada)return [];
     const buy=ownIsBuy?own:other, sell=ownIsBuy?other:own;
     const score=Math.max(0,Math.min(100,Number(candidate.puntaje_total)||0));
