@@ -193,9 +193,11 @@ async function parseBuenosAiresChamber(body:string,runId:string){
  let section:{market:string;port:string;label:string}|null=null;
  let saved=0;
  for(const node of ordered){
-  if(String(node.tagName||"").toUpperCase()!=="TABLE"){
+  const tagName=String(node.tagName||"").toUpperCase();
+  if(tagName!=="TABLE"){
    const title=code(norm(node.textContent||""));
    if(sectionByTitle[title])section=sectionByTitle[title];
+   else if(/^H[1-5]$/.test(tagName)&&title!=="CAMARA ARBITRAL")section=null;
    continue;
   }
   if(!section)continue;
