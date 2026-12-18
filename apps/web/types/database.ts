@@ -13236,7 +13236,7 @@ export type Database = {
         Returns: {
           activa: boolean
           cuit: string | null
-          empresas_productos: Json
+          empresas_productos: { productos: { nombre: string } }[]
           id: string
           localidad: string | null
           nombre_comercial: string
