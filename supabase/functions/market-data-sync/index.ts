@@ -284,7 +284,7 @@ async function parseBcrBulletinChambers(body:string,runId:string){
    });
   }
  }
-  if(saved===0)throw new Error(`BCR_BULLETIN_CAC_NO_QUOTES_PARSED:product_rows=${matchedProductRows}:price_cells=${parsedPriceCells}`);
+  if(parsedPriceCells===0)throw new Error(`BCR_BULLETIN_CAC_NO_QUOTES_PARSED:product_rows=${matchedProductRows}:price_cells=${parsedPriceCells}`);
  return saved;
 }
 async function parseCordoba(body:string,runId:string){
