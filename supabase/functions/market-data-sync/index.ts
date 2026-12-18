@@ -171,10 +171,71 @@ async function parseBuenosAires(body:string,runId:string){
  return saved;
 }
 const BCBA_CHAMBER="https://www.bolsadecereales.com/camara-arbitral";
-async function parseBuenosAiresChamber(_body:string,_runId:string){
- // No se asigna mercado, puerto ni moneda por el orden visual de las tablas.
- // Hasta disponer de encabezados inequívocos y fixtures verificables, se omite esta fuente.
- throw new Error("BCBA_CHAMBER_MAPPING_UNVERIFIED");
+async function parseBuenosAiresChamber(body:string,runId:string){
+ const d=documentFromHtml(body,"BCBA_CHAMBER_HTML_PARSE_ERROR");
+ const text=norm(d.body?.textContent||"");
+ const marketDate=pageDate(text);
+ const sectionByTitle:Record<string,{market:string;port:string;label:string}> = {
+  "DARSENA":{market:"BUENOS_AIRES",port:"DARSENA",label:"Dársena"},
+  "QUEQUEN":{market:"BUENOS_AIRES",port:"QUEQUEN",label:"Quequén"},
+  "ROSARIO":{market:"ROSARIO",port:"ROSARIO",label:"Rosario"},
+  "BAHIA BLANCA":{market:"BAHIA_BLANC",port:"BAHIA_BLANCA",label:"Bahía Blanca"},
+  "CORDOBA":{market:"CORDOBA",port:"CORDOBA",label:"Córdoba"},
+ };
+ const ordered=Array.from(d.querySelectorAll("h1,h2,h3,h4,h5,strong,b,table")) as any[];
+ let section:{market:string;port:string;label:string}|null=null;
+ let saved=0;
+ for(const node of ordered){
+  if(String(node.tagName||"").toUpperCase()!=="TABLE"){
+   const title=code(norm(node.textContent||""));
+   if(sectionByTitle[title])section=sectionByTitle[title];
+   continue;
+  }
+  if(!section)continue;
+  const tableText=code(norm(node.textContent||""));
+  const currency=tableText.includes("DOLARES/TN")?"USD":tableText.includes("PESOS/TN")?"ARS":null;
+  if(!currency)continue;
+  const rows=(Array.from(node.querySelectorAll("tr")) as any[])
+   .map(tr=>(Array.from(tr.querySelectorAll("th,td")) as any[]).map(cell=>norm(cell.textContent||"")))
+   .filter(row=>row.length>0);
+  const headerIndex=rows.findIndex(row=>row.some(cell=>code(cell)==="ACTUAL")&&row.some(cell=>code(cell)==="ANTERIOR"));
+  if(headerIndex<0)continue;
+  const actualIndex=rows[headerIndex].findIndex(cell=>code(cell)==="ACTUAL");
+  const valueIndex=actualIndex>0?actualIndex:1;
+  for(const cells of rows.slice(headerIndex+1)){
+   const productLabel=cells[0]||"";
+   const normalized=normalizeBccbaProductLabel(productLabel);
+   if(!normalized)continue;
+   const value=num(cells[valueIndex]||"");
+   if(value===null||value<=0)continue;
+   const previous=num(cells[valueIndex+1]||"");
+   const commodity=normalized.commodity;
+   const id=await commodityId(commodity);
+   saved+=await save({
+    source:"Bolsa de Cereales de Buenos Aires - Cámara Arbitral",
+    source_reference:BCBA_CHAMBER,
+    market_date:marketDate,
+    published_at:null,
+    commodity_id:id,
+    product_id:null,
+    variety:normalized.variety,
+    position:"SPOT",
+    market:section.market,
+    port:section.port,
+    price_type:"PIZARRA_CAC",
+    price:value,
+    currency,
+    unit:"T",
+    status:"VALID",
+    freshness:"UPDATED",
+    previous_value:previous,
+    variation:previous!==null?value-previous:null,
+    payload:{product:productLabel,section:section.label,table_currency:currency,raw_cells:cells,official_chamber:true,run_id:runId}
+   });
+  }
+ }
+ if(saved===0)throw new Error("BCBA_CHAMBER_NO_VALID_QUOTES_PARSED");
+ return saved;
 }
 async function parseCordoba(body:string,runId:string){
  const htmlWithAlt=body.replace(/<img\b([^>]*?)\balt=(["'])(.*?)\2([^>]*)>/gi," $3 ");
@@ -268,6 +329,6 @@ function jsonResponse(req:Request,body:unknown,status=200){
  const headers=corsHeaders(req);headers.set("content-type","application/json");
  return new Response(JSON.stringify(body),{status,headers});
 }
-Deno.serve(async req=>{let runId:string|null=null;try{if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req)});if(req.method!=="POST")return jsonResponse(req,{error:"METHOD_NOT_ALLOWED"},405);if(!(await authorized(req)))return jsonResponse(req,{error:"AUTH_REQUIRED"},401);const {data:run,error:re}=await db.from("market_sync_runs").insert({source:SOURCE,status:"RUNNING"}).select("id").single();if(re)throw re;const currentRunId=run.id;runId=currentRunId;const sourceWarnings:string[]=[];const safeSource=async(label:string,task:()=>Promise<number>)=>{const seenBefore=recordsSeen;try{const count=await task();if(count===0&&recordsSeen===seenBefore)sourceWarnings.push(label+":NO_QUOTES_PARSED");return count}catch(error){sourceWarnings.push(label+":"+(error instanceof Error?error.message:"SOURCE_ERROR"));return 0}};const [a,b,c]=await Promise.all([safeSource("BCR_LOCAL",async()=>parseLocal(await html(BCR_LOCAL),currentRunId)),safeSource("BCR_FOB_FAS",async()=>parseFob(await html(BCR_FOB),currentRunId)),safeSource("BCR_AVAILABLE",async()=>parseAvailable(await html(BCR_AVAILABLE),currentRunId))]);const [bahia,orient,bsas,cordoba]=await Promise.all([safeSource("BCP_FAS_FOB",async()=>parseBahiaBlanca(await html(BCP_FAS_FOB),currentRunId,false)),safeSource("BCP_ORIENTATIVOS",async()=>parseBahiaOrientatives(await html(BCP_ORIENTATIVOS),currentRunId)),safeSource("BCBA_OFICIAL",async()=>parseBuenosAires(await html(BCBA_QUOTES),currentRunId)),safeSource("BCCBA",async()=>parseCordoba(await html(BCCBA_HOME),currentRunId))]);const bsasChamber=0;sourceWarnings.push("BCBA_CAMARA_ARBITRAL:SKIPPED_MAPPING_UNVERIFIED");const chicago=await syncChicago(currentRunId),total=a+b+c+bahia+orient+bsas+bsasChamber+cordoba+chicago.saved;if(total===0){const zeroWarnings=[...sourceWarnings,...chicago.errors];if(unmappedCommodityRecords)zeroWarnings.push("UNMAPPED_COMMODITY_RECORDS:"+unmappedCommodityRecords);const zeroStatus=deriveMarketSyncStatus(recordsSeen,zeroWarnings.length);await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:zeroStatus,records_seen:recordsSeen,records_saved:recordsSaved,metadata:{duplicate_records_skipped:duplicateRecordsSkipped,unmapped_commodity_records:unmappedCommodityRecords},error_message:zeroWarnings.length?zeroWarnings.join("; ").slice(0,1000):null}).eq("id",runId);return jsonResponse(req,{ok:zeroWarnings.length===0,source:SOURCE,run_id:runId,status:zeroStatus,records_seen:recordsSeen,records_saved:0,no_data:zeroStatus==="NO_DATA",source_warnings:sourceWarnings,chicago_warnings:chicago.errors},zeroStatus==="ERROR"?502:200)}const warnings=[...sourceWarnings,...chicago.errors];if(unmappedCommodityRecords)warnings.push("UNMAPPED_COMMODITY_RECORDS:"+unmappedCommodityRecords);const syncStatus=deriveMarketSyncStatus(recordsSeen,warnings.length);await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:syncStatus,records_seen:recordsSeen,records_saved:recordsSaved,metadata:{duplicate_records_skipped:duplicateRecordsSkipped,unmapped_commodity_records:unmappedCommodityRecords},error_message:warnings.length?warnings.join("; ").slice(0,1000):null}).eq("id",runId);
+Deno.serve(async req=>{let runId:string|null=null;try{if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req)});if(req.method!=="POST")return jsonResponse(req,{error:"METHOD_NOT_ALLOWED"},405);if(!(await authorized(req)))return jsonResponse(req,{error:"AUTH_REQUIRED"},401);const {data:run,error:re}=await db.from("market_sync_runs").insert({source:SOURCE,status:"RUNNING"}).select("id").single();if(re)throw re;const currentRunId=run.id;runId=currentRunId;const sourceWarnings:string[]=[];const safeSource=async(label:string,task:()=>Promise<number>)=>{const seenBefore=recordsSeen;try{const count=await task();if(count===0&&recordsSeen===seenBefore)sourceWarnings.push(label+":NO_QUOTES_PARSED");return count}catch(error){sourceWarnings.push(label+":"+(error instanceof Error?error.message:"SOURCE_ERROR"));return 0}};const [a,b,c]=await Promise.all([safeSource("BCR_LOCAL",async()=>parseLocal(await html(BCR_LOCAL),currentRunId)),safeSource("BCR_FOB_FAS",async()=>parseFob(await html(BCR_FOB),currentRunId)),safeSource("BCR_AVAILABLE",async()=>parseAvailable(await html(BCR_AVAILABLE),currentRunId))]);const [bahia,orient,bsas,cordoba,bsasChamber]=await Promise.all([safeSource("BCP_FAS_FOB",async()=>parseBahiaBlanca(await html(BCP_FAS_FOB),currentRunId,false)),safeSource("BCP_ORIENTATIVOS",async()=>parseBahiaOrientatives(await html(BCP_ORIENTATIVOS),currentRunId)),safeSource("BCBA_OFICIAL",async()=>parseBuenosAires(await html(BCBA_QUOTES),currentRunId)),safeSource("BCCBA",async()=>parseCordoba(await html(BCCBA_HOME),currentRunId)),safeSource("BCBA_CAMARA_ARBITRAL",async()=>parseBuenosAiresChamber(await html(BCBA_CHAMBER),currentRunId))]);const chicago=await syncChicago(currentRunId),total=a+b+c+bahia+orient+bsas+bsasChamber+cordoba+chicago.saved;if(total===0){const zeroWarnings=[...sourceWarnings,...chicago.errors];if(unmappedCommodityRecords)zeroWarnings.push("UNMAPPED_COMMODITY_RECORDS:"+unmappedCommodityRecords);const zeroStatus=deriveMarketSyncStatus(recordsSeen,zeroWarnings.length);await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:zeroStatus,records_seen:recordsSeen,records_saved:recordsSaved,metadata:{duplicate_records_skipped:duplicateRecordsSkipped,unmapped_commodity_records:unmappedCommodityRecords},error_message:zeroWarnings.length?zeroWarnings.join("; ").slice(0,1000):null}).eq("id",runId);return jsonResponse(req,{ok:zeroWarnings.length===0,source:SOURCE,run_id:runId,status:zeroStatus,records_seen:recordsSeen,records_saved:0,no_data:zeroStatus==="NO_DATA",source_warnings:sourceWarnings,chicago_warnings:chicago.errors},zeroStatus==="ERROR"?502:200)}const warnings=[...sourceWarnings,...chicago.errors];if(unmappedCommodityRecords)warnings.push("UNMAPPED_COMMODITY_RECORDS:"+unmappedCommodityRecords);const syncStatus=deriveMarketSyncStatus(recordsSeen,warnings.length);await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:syncStatus,records_seen:recordsSeen,records_saved:recordsSaved,metadata:{duplicate_records_skipped:duplicateRecordsSkipped,unmapped_commodity_records:unmappedCommodityRecords},error_message:warnings.length?warnings.join("; ").slice(0,1000):null}).eq("id",runId);
     const { error: refreshError } = await db.rpc("refresh_market_public_summary_data");
     if (refreshError) throw refreshError;return jsonResponse(req,{ok:true,source:SOURCE,run_id:runId,status:syncStatus,records_seen:recordsSeen,records_saved:recordsSaved,duplicate_records_skipped:duplicateRecordsSkipped,unmapped_commodity_records:unmappedCommodityRecords,chicago_records_saved:chicago.saved,bahia_blanca_records_saved:bahia+orient,buenos_aires_records_saved:bsas+bsasChamber,cordoba_records_saved:cordoba,chicago_warnings:chicago.errors,source_warnings:sourceWarnings})}catch(e){const msg=e instanceof Error?e.message:"MARKET_SYNC_ERROR";if(runId)await db.from("market_sync_runs").update({finished_at:new Date().toISOString(),status:"ERROR",error_code:msg.slice(0,80),records_seen:recordsSeen,records_saved:recordsSaved,metadata:{duplicate_records_skipped:duplicateRecordsSkipped,unmapped_commodity_records:unmappedCommodityRecords},error_message:msg}).eq("id",runId);return jsonResponse(req,{ok:false,error:msg,run_id:runId},502)}});
