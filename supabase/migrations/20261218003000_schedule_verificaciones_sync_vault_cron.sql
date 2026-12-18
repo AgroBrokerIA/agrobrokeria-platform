@@ -3,7 +3,6 @@
 DO $$
 DECLARE
   v_secret text;
-  v_job_id bigint;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM vault.secrets
@@ -24,27 +23,33 @@ BEGIN
       'Shared cron credential for the ARCA verification Edge Function.'
     );
   END IF;
+END
+$$;
 
-  CREATE OR REPLACE FUNCTION public.validar_cron_secret_verificaciones(p_token text)
-  RETURNS boolean
-  LANGUAGE sql
-  STABLE
-  SECURITY DEFINER
-  SET search_path = public, vault, pg_temp
-  AS $function$
-    SELECT p_token IS NOT NULL
-       AND p_token <> ''
-       AND EXISTS (
-         SELECT 1
-         FROM vault.decrypted_secrets s
-         WHERE s.name = 'agrobrokeria_verificaciones_cron_secret'
-           AND s.decrypted_secret = p_token
-       );
-  $function$;
+CREATE OR REPLACE FUNCTION public.validar_cron_secret_verificaciones(p_token text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, vault, pg_temp
+AS $function$
+  SELECT p_token IS NOT NULL
+     AND p_token <> ''
+     AND EXISTS (
+       SELECT 1
+       FROM vault.decrypted_secrets s
+       WHERE s.name = 'agrobrokeria_verificaciones_cron_secret'
+         AND s.decrypted_secret = p_token
+     );
+$function$;
 
-  REVOKE ALL ON FUNCTION public.validar_cron_secret_verificaciones(text) FROM PUBLIC, anon, authenticated;
-  GRANT EXECUTE ON FUNCTION public.validar_cron_secret_verificaciones(text) TO service_role;
+REVOKE ALL ON FUNCTION public.validar_cron_secret_verificaciones(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.validar_cron_secret_verificaciones(text) TO service_role;
 
+DO $$
+DECLARE
+  v_job_id bigint;
+BEGIN
   SELECT jobid INTO v_job_id
   FROM cron.job
   WHERE jobname = 'agrobrokeria-verificaciones-sync-weekdays'
