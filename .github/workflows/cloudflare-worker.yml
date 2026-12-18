@@ -39,6 +39,9 @@ jobs:
       - name: Install application dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Verify pinned Cloudflare runtime versions
+        run: npm ls next eslint-config-next @opennextjs/cloudflare wrangler
+
       - name: Build Next.js for Cloudflare Workers
         run: npx opennextjs-cloudflare build
 
