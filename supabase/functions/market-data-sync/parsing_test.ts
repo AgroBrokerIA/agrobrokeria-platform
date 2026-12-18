@@ -7,7 +7,8 @@ import {
   normalizeBcrCommodityLabel,
   classifyOrientativePosition,
   deriveMarketSyncStatus,
-  normalizeBccbaProductLabel,\n  catalogProductNameFromMarketLabel,
+  normalizeBccbaProductLabel,
+  catalogProductNameFromMarketLabel,
 } from "./parsing.ts";
 
 Deno.test("parses report date and USD currency", () => {
