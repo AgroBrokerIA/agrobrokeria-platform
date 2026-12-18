@@ -102,10 +102,43 @@ AS $function$
     );
 $function$;
 
+CREATE OR REPLACE FUNCTION public.usuario_puede_ver_publicacion(p_publicacion_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.publicaciones publication
+    WHERE publication.id = p_publicacion_id
+      AND (
+        publication.publicador_profile_id = auth.uid()
+        OR public.usuario_puede_ver_empresa(publication.empresa_id)
+        OR public.usuario_puede_ver_empresa(publication.intermediario_empresa_id)
+        OR EXISTS (
+          SELECT 1
+          FROM public.operaciones operation
+          JOIN public.contratos contract
+            ON contract.operacion_id = operation.id
+           AND contract.estado = 'CONFIRMADO'
+           AND contract.confirmado_at IS NOT NULL
+          JOIN public.operacion_participantes participant
+            ON participant.operacion_id = operation.id
+          WHERE (operation.publicacion_compra_id = publication.id
+              OR operation.publicacion_venta_id = publication.id)
+            AND public.usuario_puede_ver_empresa(participant.empresa_id)
+        )
+      )
+  );
+$function$;
+
 REVOKE ALL ON FUNCTION public.usuario_puede_ver_empresa(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.usuario_puede_ver_company(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.usuario_puede_ver_empresa(uuid) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.usuario_puede_ver_company(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.usuario_puede_ver_publicacion(uuid) TO authenticated, service_role;
 
 DROP POLICY IF EXISTS empresas_select_authenticated ON public.empresas;
 CREATE POLICY empresas_select_authorized
@@ -113,6 +146,13 @@ ON public.empresas
 FOR SELECT
 TO authenticated
 USING (public.usuario_puede_ver_empresa(id));
+
+DROP POLICY IF EXISTS publicaciones_select_publicadas ON public.publicaciones;
+CREATE POLICY publicaciones_select_authorized
+ON public.publicaciones
+FOR SELECT
+TO authenticated
+USING (public.usuario_puede_ver_publicacion(id));
 
 DROP POLICY IF EXISTS companies_select_authenticated ON public.companies;
 CREATE POLICY companies_select_authorized
