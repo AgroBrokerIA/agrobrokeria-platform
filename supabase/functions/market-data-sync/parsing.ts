@@ -90,3 +90,14 @@ export function normalizeBccbaProductLabel(label: string): { commodity: string; 
   if (value === "SORGO") return { commodity: "Sorgo", variety: null };
   return null;
 }
+
+export function catalogProductNameFromMarketLabel(label: string): string {
+  const value = label.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().replace(/\\s+/g, " ").trim();
+  const aliases: Record<string, string> = {
+    "EXPELLER DE SOJA": "Expeller de soja",
+    "MANI RUNNER": "Maní tipo runner",
+    "MANI INDUSTRIA": "Maní industria",
+    "MANI": "Maní",
+  };
+  return aliases[value] ?? label.trim();
+}
