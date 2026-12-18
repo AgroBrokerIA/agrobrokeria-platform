@@ -194,7 +194,7 @@ async function parseBcrBulletinChambers(body:string,runId:string){
   const y=Math.round(item.transform?.[5]||0);
   const x=Number(item.transform?.[4]||0);
   const values=grouped.get(y)||[];
-  values.push({x,text:item.str});
+  values.push({x,width:Number(item.width||0),text:item.str});
   grouped.set(y,values);
  }
  const lines=[...grouped.entries()]
@@ -222,12 +222,15 @@ async function parseBcrBulletinChambers(body:string,runId:string){
    let joined="";
    for(let j=i;j<Math.min(i+4,header.items.length);j++){
     joined+=" "+code(header.items[j].text);
-    if(joined.includes(spec.term))return {...spec,x:header.items[i].x};
+    if(joined.includes(spec.term)){
+     const first=header.items[i],last=header.items[j];
+     return {...spec,x:first.x,center:(first.x+last.x+last.width)/2};
+    }
    }
   }
   return null;
- }).filter((column):column is {term:string;market:string;port:string;label:string;x:number}=>column!==null)
-  .sort((a,b)=>a.x-b.x);
+ }).filter((column):column is {term:string;market:string;port:string;label:string;x:number;center:number}=>column!==null)
+  .sort((a,b)=>a.center-b.center);
  if(columns.length!==specs.length)throw new Error("BCR_BULLETIN_CAC_COLUMN_MAP_INCOMPLETE");
  const productDefs=[
   {re:/^TRIGO\s+PAN\b/i,product:"Trigo Pan",commodity:"Trigo",variety:"PAN"},
@@ -242,12 +245,13 @@ async function parseBcrBulletinChambers(body:string,runId:string){
  for(const line of lines){
   const product=productDefs.find(item=>item.re.test(line.text));
   if(!product)continue;
-  const valueItems=line.items.filter(item=>item.x>=columns[0].x-8);
+  const valueItems=line.items.filter(item=>item.x>=columns[0].x-20);
   const id=await commodityId(product.commodity);
-  for(let columnIndex=0;columnIndex<columns.length;columnIndex++){
-   const column=columns[columnIndex];
-   const nextX=columns[columnIndex+1]?.x??Number.POSITIVE_INFINITY;
-   const cellText=valueItems.filter(item=>item.x>=column.x-8&&item.x<nextX-8).map(item=>item.text).join(" ").trim();
+  for(const column of columns){
+   const cellText=valueItems.filter(item=>{
+    const itemCenter=item.x+item.width/2;
+    return columns.reduce((best,current)=>Math.abs(itemCenter-current.center)<Math.abs(itemCenter-best.center)?current:best,columns[0])===column;
+   }).map(item=>item.text).join(" ").trim();
    const price=num(cellText);
    if(price===null||price<=0)continue;
    const currency=/U\$S|USD/i.test(cellText)?"USD":"ARS";
