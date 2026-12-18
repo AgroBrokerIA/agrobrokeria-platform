@@ -139,6 +139,7 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.usuario_puede_ver_empresa(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.usuario_puede_ver_company(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.usuario_puede_ver_publicacion(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.usuario_puede_ver_empresa(uuid) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.usuario_puede_ver_company(uuid) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.usuario_puede_ver_publicacion(uuid) TO authenticated, service_role;
