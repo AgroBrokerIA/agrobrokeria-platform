@@ -78,7 +78,10 @@ export function deriveMarketSyncStatus(recordsSeen: number, warningCount: number
 }
 
 export function normalizeBccbaProductLabel(label: string): { commodity: string; variety: string | null } | null {
-  const value = label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+  const value = label.normalize("NFD").split("").filter((character) => {
+    const point = character.charCodeAt(0);
+    return point < 768 || point > 879;
+  }).join("").trim().toUpperCase().split(" ").filter(Boolean).join(" ");
   if (value.startsWith("TRIGO DURO")) return { commodity: "Trigo", variety: "DURO" };
   if (value.startsWith("TRIGO ART 12")) return { commodity: "Trigo", variety: "ART_12" };
   if (value.startsWith("MANI INDUSTRIA")) return { commodity: "Maní", variety: "INDUSTRIA" };
