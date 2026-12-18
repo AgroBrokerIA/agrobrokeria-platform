@@ -222,16 +222,19 @@ async function parseBcrBulletinChambers(body:string,runId:string){
    let joined="";
    for(let j=i;j<Math.min(i+4,header.items.length);j++){
     joined+=" "+code(header.items[j].text);
-    if(joined.includes(spec.term)){
+    if(spec.term.startsWith(joined.trim()))continue;
+    if(joined.trim().startsWith(spec.term)){
      const first=header.items[i],last=header.items[j];
      return {...spec,x:first.x,center:(first.x+last.x+last.width)/2};
     }
+    if(!joined.trim().startsWith(spec.term.slice(0,joined.trim().length)))break;
    }
   }
   return null;
  }).filter((column):column is {term:string;market:string;port:string;label:string;x:number;center:number}=>column!==null)
   .sort((a,b)=>a.center-b.center);
  if(columns.length!==specs.length)throw new Error("BCR_BULLETIN_CAC_COLUMN_MAP_INCOMPLETE");
+ if(new Set(columns.map(column=>Math.round(column.center))).size!==columns.length)throw new Error("BCR_BULLETIN_CAC_HEADER_COLUMNS_NOT_SEPARATE");
  const productDefs=[
   {re:/^TRIGO\s+PAN\b/i,product:"Trigo Pan",commodity:"Trigo",variety:"PAN"},
   {re:/^TRIGO\s+ART\.?\s*12\b/i,product:"Trigo Art. 12",commodity:"Trigo",variety:"ART_12"},
