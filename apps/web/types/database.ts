@@ -13252,7 +13252,7 @@ export type Database = {
         }[]
       }
       listar_publicaciones_marketplace_seguro: {
-        Args: Record<PropertyKey, never>
+        Args: never
         Returns: {
           creada_en: string | null
           calidad: string | null
