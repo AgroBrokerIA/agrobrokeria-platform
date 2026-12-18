@@ -7,7 +7,7 @@ import {
   normalizeBcrCommodityLabel,
   classifyOrientativePosition,
   deriveMarketSyncStatus,
-  normalizeBccbaProductLabel,
+  normalizeBccbaProductLabel,\n  catalogProductNameFromMarketLabel,
 } from "./parsing.ts";
 
 Deno.test("parses report date and USD currency", () => {
@@ -127,6 +127,21 @@ Deno.test("normalizes BCCBA product names to the commodity catalog", () => {
     const result = normalizeBccbaProductLabel(input);
     if (!result || result.commodity !== commodity || result.variety !== variety) {
       throw new Error("unexpected BCCBA product mapping: " + input);
+    }
+  }
+});
+
+Deno.test("resolves source product labels to exact catalog products", () => {
+  const cases: Array<[string, string]> = [
+    ["Expeller de Soja", "Expeller de soja"],
+    ["Maní Runner", "Maní tipo runner"],
+    ["Maní Industria", "Maní industria"],
+    ["Maní", "Maní"],
+    ["Maíz", "Maíz"],
+  ];
+  for (const [input, expected] of cases) {
+    if (catalogProductNameFromMarketLabel(input) !== expected) {
+      throw new Error("source product label did not resolve: " + input);
     }
   }
 });
