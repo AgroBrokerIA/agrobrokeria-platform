@@ -15,13 +15,13 @@ export default function BuscarPage(){
  async function load(){
   setLoading(true);
   const [a,b,g,ps,oi]=await Promise.all([
-   supabase.from("publicaciones").select("id,tipo,cantidad_tn,precio_tn,creada_en,provincia,localidad,puerto,productos(nombre),monedas(codigo),incoterms(codigo),empresas(razon_social),paises(nombre,codigo_iso)").eq("estado","PUBLICADA").order("creada_en",{ascending:false}),
+   supabase.rpc("listar_publicaciones_marketplace_seguro"),
    supabase.from("productos").select("nombre").eq("activo",true).order("nombre"),
    fetch("/api/geo").then(r=>r.json()),
    supabase.from("catalogo_puertos").select("nombre").eq("activo",true).order("nombre"),
    supabase.from("oportunidades").select("publicacion_id")
   ]);
-  setRows((a.data||[]) as unknown as Pub[]);setIaIds(new Set((oi.data||[]).map((x:any)=>x.publicacion_id).filter(Boolean)));setProductos((b.data||[]).map((x:any)=>x.nombre));setPaises(g.countries||[]);setPuertos((ps.data||[]).map((x:any)=>x.nombre));setLoading(false);
+  setRows((a.data||[]).map((p:any)=>({...p,empresas:{razon_social:p.empresa?.razon_social||null}})) as Pub[]);setIaIds(new Set((oi.data||[]).map((x:any)=>x.publicacion_id).filter(Boolean)));setProductos((b.data||[]).map((x:any)=>x.nombre));setPaises(g.countries||[]);setPuertos((ps.data||[]).map((x:any)=>x.nombre));setLoading(false);
  }
  useEffect(()=>{void load();setNow(Date.now())},[]);
  useEffect(()=>{setPage(1)},[q,tipo,producto,pais,destino,condicion,precioMin,precioMax,volMin,volMax,puerto,fecha]);
