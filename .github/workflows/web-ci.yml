@@ -37,6 +37,9 @@ jobs:
       - name: Install dependencies
         id: install
         run: npm ci
+      - name: Verify Next.js runtime versions
+        if: steps.install.outcome == 'success'
+        run: npm ls next eslint-config-next react react-dom
       - name: Dependency security audit
         run: |
           npm audit --json > /tmp/npm-audit.json || true
