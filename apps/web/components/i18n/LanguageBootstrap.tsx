@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { supabase } from "@/lib/supabase/client";
 
-const SUPPORTED = ["es","en","pt","zh","fr","it","ru","hi"];
+const SUPPORTED = ["es","en","de","pt","zh","fr","it","ru","hi"];
 
 export default function LanguageBootstrap() {
   useEffect(() => {
