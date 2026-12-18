@@ -21,7 +21,7 @@ function getPem(key:string):string {
 function createTRA():string {
   const now=new Date(), expires=new Date(now.getTime()+10*60*1000);
   // WSAA source/destination are optional; omit them to avoid stale DN values.
-  const cuit=(Deno.env.get("CUIT_ARCA")||(Deno.env.get("CUIT_ARCA")||Deno.env.get("ARCA_CUIT")||"").trim()).trim();
+  const cuit=(Deno.env.get("CUIT_ARCA")||Deno.env.get("ARCA_CUIT")||"").trim();
   if(!/^\d{11}$/.test(cuit))throw new Error("ARCA_CUIT_NO_CONFIGURADO");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <loginTicketRequest version="1.0"><header><uniqueId>${Math.floor(Date.now()/1000)%4294967295}</uniqueId><generationTime>${now.toISOString()}</generationTime><expirationTime>${expires.toISOString()}</expirationTime></header><service>${PADRON_SERVICE}</service></loginTicketRequest>`;
@@ -71,7 +71,7 @@ async function queryOfficialPadron(cuit:string,verificationId:string,actorToken:
     ?"https://aws.arca.gov.ar/sr-padron/webservices/personaServiceA5"
     :"https://awshomo.arca.gov.ar/sr-padron/webservices/personaServiceA5";
   const soap=`<?xml version="1.0" encoding="UTF-8"?>
-<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:a5="${SOAP_NS}"><soapenv:Header/><soapenv:Body><a5:getPersona_v2><token>${escapeXml(ticket.token)}</token><sign>${escapeXml(ticket.sign)}</sign><cuitRepresentada>${escapeXml(Deno.env.get("ARCA_CUIT")||"")}</cuitRepresentada><idPersona>${cuit}</idPersona></a5:getPersona_v2></soapenv:Body></soapenv:Envelope>`;
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:a5="${SOAP_NS}"><soapenv:Header/><soapenv:Body><a5:getPersona_v2><token>${escapeXml(ticket.token)}</token><sign>${escapeXml(ticket.sign)}</sign><cuitRepresentada>${escapeXml((Deno.env.get("CUIT_ARCA")||Deno.env.get("ARCA_CUIT")||"").trim())}</cuitRepresentada><idPersona>${cuit}</idPersona></a5:getPersona_v2></soapenv:Body></soapenv:Envelope>`;
   const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"text/xml; charset=utf-8",accept:"text/xml"},body:soap,signal:AbortSignal.timeout(25000)});
   const body=await response.text();
   if(!response.ok)throw new Error("PADRON_ARCA_HTTP_"+response.status);
