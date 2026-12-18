@@ -174,7 +174,14 @@ const BCBA_CHAMBER="https://www.bolsadecereales.com/camara-arbitral";
 async function parseBuenosAiresChamber(body:string,runId:string){
  const d=documentFromHtml(body,"BCBA_CHAMBER_HTML_PARSE_ERROR");
  const text=norm(d.body?.textContent||"");
- const marketDate=pageDate(text);
+ const labeledDate=text.match(/(?:Fecha|Precios Cámara del día)\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i)?.[1]||null;
+ const inputDate=(Array.from(d.querySelectorAll("input")) as any[])
+  .map(input=>norm(input.getAttribute("value")||input.value||""))
+  .find(value=>/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(value)||/^\d{4}-\d{2}-\d{2}$/.test(value))||null;
+ const dateValue=labeledDate||inputDate;
+ const explicitDate=dateValue
+  ? dateFromText(/^\d{4}-\d{2}-\d{2}$/.test(dateValue)?dateValue.slice(8,10)+"/"+dateValue.slice(5,7)+"/"+dateValue.slice(0,4):dateValue)
+  : null;
  const sectionByTitle:Record<string,{market:string;port:string;label:string}> = {
   "DARSENA":{market:"BUENOS_AIRES",port:"DARSENA",label:"Dársena"},
   "QUEQUEN":{market:"BUENOS_AIRES",port:"QUEQUEN",label:"Quequén"},
@@ -182,7 +189,7 @@ async function parseBuenosAiresChamber(body:string,runId:string){
   "BAHIA BLANCA":{market:"BAHIA_BLANC",port:"BAHIA_BLANCA",label:"Bahía Blanca"},
   "CORDOBA":{market:"CORDOBA",port:"CORDOBA",label:"Córdoba"},
  };
- const ordered=Array.from(d.querySelectorAll("h1,h2,h3,h4,h5,strong,b,table")) as any[];
+ const ordered=Array.from(d.querySelectorAll("h1,h2,h3,h4,h5,strong,b,div,p,span,table")) as any[];
  let section:{market:string;port:string;label:string}|null=null;
  let saved=0;
  for(const node of ordered){
@@ -195,6 +202,8 @@ async function parseBuenosAiresChamber(body:string,runId:string){
   const tableText=code(norm(node.textContent||""));
   const currency=tableText.includes("DOLARES/TN")?"USD":tableText.includes("PESOS/TN")?"ARS":null;
   if(!currency)continue;
+  const marketDate=dateFromText(tableText)||explicitDate;
+  if(!marketDate)continue;
   const rows=(Array.from(node.querySelectorAll("tr")) as any[])
    .map(tr=>(Array.from(tr.querySelectorAll("th,td")) as any[]).map(cell=>norm(cell.textContent||"")))
    .filter(row=>row.length>0);
@@ -234,7 +243,7 @@ async function parseBuenosAiresChamber(body:string,runId:string){
    });
   }
  }
- if(saved===0)throw new Error("BCBA_CHAMBER_NO_VALID_QUOTES_PARSED");
+ if(saved===0)throw new Error(explicitDate?"BCBA_CHAMBER_NO_VALID_QUOTES_PARSED":"BCBA_CHAMBER_MARKET_DATE_UNVERIFIED");
  return saved;
 }
 async function parseCordoba(body:string,runId:string){
