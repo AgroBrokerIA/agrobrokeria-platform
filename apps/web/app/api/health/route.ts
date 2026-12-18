@@ -21,9 +21,12 @@ export async function GET() {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
+    // The anonymous key is intentionally used here; probe a catalog table
+    // that has an explicit active-row SELECT policy for the anon role.
     const { error } = await db
-      .from("companies")
+      .from("paises")
       .select("id")
+      .eq("activo", true)
       .limit(1);
 
     if (error) {
