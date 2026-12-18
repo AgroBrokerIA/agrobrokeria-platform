@@ -229,37 +229,47 @@ export default function OfertasRecibidasPage() {
       // =====================================================
 
       const {
+        data: companyMapping,
+        error: mappingError,
+      } = await supabase
+        .from("company_empresa_map")
+        .select("empresa_id")
+        .eq("company_id", perfilEmpresa.company_id)
+        .or("verified.eq.true,match_method.eq.platform_internal")
+        .limit(1)
+        .maybeSingle();
+
+      if (mappingError) {
+        setError(`No se pudo validar la vinculación empresarial: ${mappingError.message}`);
+        return;
+      }
+
+      if (!companyMapping?.empresa_id) {
+        setError("Tu empresa activa no tiene una vinculación empresarial verificada.");
+        return;
+      }
+
+      const {
         data: empresa,
         error: errorEmpresa,
       } = await supabase
         .from("empresas")
         .select("id, razon_social, nombre_comercial, cuit")
-        .eq("id", perfilEmpresa.company_id)
-        .limit(1)
+        .eq("id", companyMapping.empresa_id)
         .maybeSingle();
 
       if (errorEmpresa) {
         console.error(errorEmpresa);
-
-        setError(
-          `No se pudo encontrar la empresa operativa: ${errorEmpresa.message}`
-        );
-
+        setError(`No se pudo encontrar la empresa operativa: ${errorEmpresa.message}`);
         return;
       }
 
       if (!empresa) {
-        setError(
-          "No encontramos la empresa correspondiente en la tabla empresas."
-        );
-
+        setError("No encontramos la empresa correspondiente en la tabla empresas.");
         return;
       }
 
-      console.log(
-        "EMPRESA OPERATIVA:",
-        empresa
-      );
+      console.log("EMPRESA OPERATIVA:", empresa);
 
       const empresaId = empresa.id;
 
@@ -344,7 +354,22 @@ export default function OfertasRecibidasPage() {
 
       const ofertanteIds = [...new Set((ofertasDB || []).map((o: any) => o.empresa_id).filter(Boolean))];
       let ofertantes: Empresa[] = [];
-      if (ofertanteIds.length) { const { data } = await supabase.from("empresas").select("id, razon_social, nombre_comercial, cuit, tipo_empresa, verificada, reputacion_score, operaciones_realizadas, toneladas_operadas").in("id", ofertanteIds); const scoreResult=await supabase.from("empresa_scoring_actual").select("empresa_id,score,cobertura_pct,badge_label,badge_color,estado_scoring").in("empresa_id",ofertanteIds); if(scoreResult.error)console.error("Scoring de confianza no disponible",scoreResult.error); const scores=new Map((scoreResult.data||[]).map((s:any)=>[String(s.empresa_id),s])); ofertantes = (data || []).map((company:any)=>({...company,trustScore:(scores.get(String(company.id)) as TrustScore|undefined)||null})) as Empresa[]; }
+      if (ofertanteIds.length) {
+        const { data: directoryCompanies, error: directoryError } = await supabase.rpc(
+          "listar_empresas_directorio_publico",
+          { p_empresa_ids: ofertanteIds }
+        );
+        if (directoryError) console.error("Directorio de ofertantes no disponible", directoryError);
+        const scoreResult = await supabase.from("empresa_scoring_actual")
+          .select("empresa_id,score,cobertura_pct,badge_label,badge_color,estado_scoring")
+          .in("empresa_id", ofertanteIds);
+        if (scoreResult.error) console.error("Scoring de confianza no disponible", scoreResult.error);
+        const scores = new Map((scoreResult.data || []).map((score: any) => [String(score.empresa_id), score]));
+        ofertantes = (directoryCompanies || []).map((company: any) => ({
+          ...company,
+          trustScore: (scores.get(String(company.id)) as TrustScore | undefined) || null,
+        })) as Empresa[];
+      }
       const mapaOfertantes = new Map(ofertantes.map((e) => [e.id, e]));
 
       // =====================================================
