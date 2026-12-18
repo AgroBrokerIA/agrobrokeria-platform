@@ -13228,6 +13228,29 @@ export type Database = {
           rol: string
         }[]
       }
+      listar_empresas_directorio_publico: {
+        Args: {
+          p_empresa_ids?: string[] | null
+          p_tipo_empresa?: string | null
+        }
+        Returns: {
+          activa: boolean
+          cuit: string | null
+          empresas_productos: Json
+          id: string
+          localidad: string | null
+          nombre_comercial: string
+          operaciones_realizadas: number
+          pais: string | null
+          provincia: string | null
+          razon_social: string
+          reputacion_score: number | null
+          toneladas_operadas: number | null
+          tipo_empresa: string | null
+          ultima_operacion_at: string | null
+          verificada: boolean
+        }[]
+      }
       listar_mis_vehiculos_transportista: {
         Args: never
         Returns: {
