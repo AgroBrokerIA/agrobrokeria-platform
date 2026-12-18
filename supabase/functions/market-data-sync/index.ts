@@ -188,18 +188,19 @@ async function parseBcrBulletinChambers(body:string,runId:string){
  const pdf=await task.promise;
  const page=await pdf.getPage(1);
  const content=await page.getTextContent();
- const grouped=new Map<number,{x:number;width:number;text:string}[]>();
- for(const item of content.items as any[]){
-  if(!item.str||!item.str.trim())continue;
-  const y=Math.round(item.transform?.[5]||0);
-  const x=Number(item.transform?.[4]||0);
-  const values=grouped.get(y)||[];
-  values.push({x,width:Number(item.width||0),text:item.str});
-  grouped.set(y,values);
+ const extracted=(content.items as any[])
+  .filter(item=>typeof item.str==="string"&&item.str.trim())
+  .map(item=>({x:Number(item.transform?.[4]||0),y:Number(item.transform?.[5]||0),width:Number(item.width||0),text:String(item.str)}))
+  .sort((a,b)=>b.y-a.y||a.x-b.x);
+ const grouped:{y:number;items:{x:number;width:number;text:string}[]}[]=[];
+ for(const item of extracted){
+  let line=grouped.find(candidate=>Math.abs(candidate.y-item.y)<=2.5);
+  if(!line){line={y:item.y,items:[]};grouped.push(line);}
+  line.items.push({x:item.x,width:item.width,text:item.text});
  }
- const lines=[...grouped.entries()]
-  .sort((a,b)=>b[0]-a[0])
-  .map(([y,items])=>({y,items:items.sort((a,b)=>a.x-b.x),text:items.sort((a,b)=>a.x-b.x).map(item=>item.text).join(" ").replace(/\s+/g," ").trim()}))
+ const lines=grouped
+  .sort((a,b)=>b.y-a.y)
+  .map(({y,items})=>({y,items:items.sort((a,b)=>a.x-b.x),text:items.map(item=>item.text).join(" ").replace(/\s+/g," ").trim()}))
   .filter(line=>line.text);
  const firstPageText=lines.map(line=>line.text).join(" ");
  const dateMatch=firstPageText.match(/Precios pizarra del d[ií]a\s+(\d{1,2}\/\d{1,2}\/\d{4})/i);
@@ -244,10 +245,11 @@ async function parseBcrBulletinChambers(body:string,runId:string){
   {re:/^SORGO\b/i,product:"Sorgo",commodity:"Sorgo",variety:null},
   {re:/^CEBADA\b/i,product:"Cebada",commodity:"Cebada",variety:null},
  ];
- let saved=0;
+ let saved=0,matchedProductRows=0,parsedPriceCells=0;
  for(const line of lines){
   const product=productDefs.find(item=>item.re.test(line.text));
   if(!product)continue;
+   matchedProductRows++;
   const valueItems=line.items.filter(item=>item.x>=columns[0].x-20);
   const id=await commodityId(product.commodity);
   for(const column of columns){
@@ -257,6 +259,7 @@ async function parseBcrBulletinChambers(body:string,runId:string){
    }).map(item=>item.text).join(" ").trim();
    const price=num(cellText);
    if(price===null||price<=0)continue;
+    parsedPriceCells++;
    const currency=/U\$S|USD/i.test(cellText)?"USD":"ARS";
    saved+=await save({
     source:"BCR/CAC Boletín Diario - Cámaras Arbitrales",
@@ -281,7 +284,7 @@ async function parseBcrBulletinChambers(body:string,runId:string){
    });
   }
  }
- if(saved===0)throw new Error("BCR_BULLETIN_CAC_NO_QUOTES_PARSED");
+  if(saved===0)throw new Error(`BCR_BULLETIN_CAC_NO_QUOTES_PARSED:product_rows=${matchedProductRows}:price_cells=${parsedPriceCells}`);
  return saved;
 }
 async function parseCordoba(body:string,runId:string){
