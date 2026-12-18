@@ -3,7 +3,7 @@
 import {useEffect,useMemo,useState} from "react";
 import {supabase} from "@/lib/supabase/client";
 
-type Quote={id:string;price:number|null;currency:string|null;unit:string|null;price_type:string;market_date:string;obtained_at:string;variation:number|null;previous_value:number|null;position:string|null;freshness:string;commodity_id:string|null;product_id:number|null;market:string|null;port:string|null;payload?:Record<string,unknown>|null;};
+type Quote={id:string;price:number|null;currency:string|null;unit:string|null;price_type:string;market_date:string;obtained_at:string;variation:number|null;previous_value:number|null;position:string|null;freshness:string;status:string;commodity_id:string|null;product_id:number|null;market:string|null;port:string|null;payload?:Record<string,unknown>|null;};
 type Row={code:string;name:string;q?:Quote};
 
 const icon=(code:string)=>code==="SOJA"?"🫘":code==="MAIZ"?"🌽":code==="TRIGO"?"🌾":code==="GIRASOL"?"🌻":code.toLowerCase().includes("aceite")?"🫒":"🌾";
@@ -25,7 +25,7 @@ export default function PizarraPage(){
   const pageSize=1000;
   const all:Quote[]=[];
   for(let from=0;;from+=pageSize){
-   const{data,error}=await supabase.from("market_quotes").select("id,price,currency,unit,price_type,market_date,obtained_at,variation,previous_value,position,freshness,commodity_id,product_id,market,port,payload").in("market",marketAliases).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).order("id",{ascending:true}).range(from,from+pageSize-1);
+   const{data,error}=await supabase.from("market_quotes").select("id,price,currency,unit,price_type,market_date,obtained_at,variation,previous_value,position,freshness,status,commodity_id,product_id,market,port,payload").in("market",marketAliases).order("market_date",{ascending:false}).order("obtained_at",{ascending:false}).order("id",{ascending:true}).range(from,from+pageSize-1);
    if(error)return{data:all,error};
    const batch=(data||[]) as Quote[];
    all.push(...batch);
@@ -106,7 +106,7 @@ export default function PizarraPage(){
   return true;
  };
  const selectedMarket=MARKET_OPTIONS.find(x=>x.value===market)||MARKET_OPTIONS[0];
- const filteredQuotes=useMemo(()=>quotes.filter(q=>{const marketText=[q.market,q.port,(q.payload as any)?.market,(q.payload as any)?.bolsa].filter(Boolean).join(" ").toLocaleUpperCase("es");const matchMarket=selectedMarket.aliases.some(a=>marketText.includes(a.toLocaleUpperCase("es")));const matchPriceType=priceType==="ALL"||(priceType==="FUTURES"?String(q.price_type||"").toUpperCase().includes("FUT"):q.price_type===priceType);return q.price!=null&&Number(q.price)>0&&matchMarket&&matchPriceType&&(productFilter==="ALL"||codeFor(q)===productFilter)&&inTab(q)}),[quotes,productCodes,productNames,productCategories,priceType,productFilter,boardTab,market]);
+ const filteredQuotes=useMemo(()=>quotes.filter(q=>{const marketText=[q.market,q.port,(q.payload as any)?.market,(q.payload as any)?.bolsa].filter(Boolean).join(" ").toLocaleUpperCase("es");const matchMarket=selectedMarket.aliases.some(a=>marketText.includes(a.toLocaleUpperCase("es")));const matchPriceType=priceType==="ALL"||(priceType==="FUTURES"?String(q.price_type||"").toUpperCase().includes("FUT"):q.price_type===priceType);return q.status!=="INVALID"&&q.price!=null&&Number(q.price)>0&&matchMarket&&matchPriceType&&(productFilter==="ALL"||codeFor(q)===productFilter)&&inTab(q)}),[quotes,productCodes,productNames,productCategories,priceType,productFilter,boardTab,market]);
  const latest=useMemo(()=>{const m=new Map<string,Quote>();for(const q of filteredQuotes){const code=codeFor(q);if(!m.has(code))m.set(code,q)}return m},[filteredQuotes,productCodes,productNames]);
  const wanted=useMemo(()=>Array.from(new Set(filteredQuotes.map(codeFor))),[filteredQuotes,productCodes,productNames]);
  const rows:Row[]=wanted.map(code=>({code,name:latest.get(code)?productLabelFor(latest.get(code)!):code,q:latest.get(code)}));
