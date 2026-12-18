@@ -9,7 +9,7 @@ type Withdrawal={id:string;importe:number;estado:string|null;fecha_solicitud:str
 const money=(n:number,c:string)=>`${c} ${Number(n||0).toLocaleString("es-AR",{maximumFractionDigits:0})}`;
 const label=(s:string|null)=>/RECIB|PAGAD|CONFIRM/i.test(s||"")?"Recibido":/PROCES|PEND/i.test(s||"")?"En proceso":s||"Pendiente";
 const tone=(s:string|null)=>/RECIB|PAGAD|CONFIRM/i.test(s||"")?"ok":/PROCES|PEND/i.test(s||"")?"process":"process";
-const iconFor=(name:string)=>/transfer|banc/i.test(name)?"🏦":/usdt|crypto/i.test(name)?"₮":/mercado/i.test(name)?"◉":/wise/i.test(name)?"W":"•";
+const iconFor=(name:string)=>/transfer|banc/i.test(name)?"🏦":"•";
 
 export default function PagosPage(){
  const[rows,setRows]=useState<Payment[]>([]),[methods,setMethods]=useState<Method[]>([]),[withdrawals,setWithdrawals]=useState<Withdrawal[]>([]),[curr,setCurr]=useState<Record<number,string>>({}),[commissionAvailable,setCommissionAvailable]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(""),[msg,setMsg]=useState("");
