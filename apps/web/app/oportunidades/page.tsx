@@ -197,7 +197,7 @@ export default function OportunidadesPage(){
      if(other.id===offer.id||!counterpartCompanyId)return false;
      const ids=[other.empresas?.empresa_company_id,other.empresas?.intermediario_company_id,other.empresas?.publicador_company_id].filter((value):value is string=>Boolean(value));
      return ids.includes(counterpartCompanyId)
-      && (currentSideIsBuy?!isBuy(other.tipo):!isSell(other.tipo))
+      && (currentSideIsBuy?isSell(other.tipo):isBuy(other.tipo))
       && norm(other.productos?.nombre)===norm(offer.productos?.nombre)
       && (!other.moneda_id||!offer.moneda_id||other.moneda_id===offer.moneda_id);
     });
