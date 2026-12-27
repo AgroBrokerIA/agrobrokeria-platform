@@ -53,8 +53,8 @@ export default function PizarraPage(){
   try{const{data:{session}}=await supabase.auth.getSession();if(!session)throw new Error("Necesitás iniciar sesión.");
    const{data:j,error:invokeError}=await supabase.functions.invoke("market-data-sync");
    if(invokeError)throw new Error(invokeError.message||"No se pudo actualizar BCR/CAC.");
-   if(!j?.ok)throw new Error(j?.error||"No se pudo actualizar BCR/CAC.");
-   const warnings=[...(Array.isArray(j?.source_warnings)?j.source_warnings:[]),...(Array.isArray(j?.chicago_warnings)?j.chicago_warnings:[])].filter(Boolean);const partial=j?.status==="PARTIAL"||warnings.length>0;setSyncMsg(partial?`Actualización parcial: ${Number(j?.records_saved||0)} cotizaciones guardadas. Fuentes pendientes: ${warnings.join("; ")||"ver registro de sincronización"}. No se reemplazó el histórico.`:`Actualización completada: ${Number(j?.records_saved||0)} cotizaciones guardadas. Histórico conservado.`);await load();
+   if(!j?.ok&&j?.status!=="PARTIAL")throw new Error(j?.error||"No se pudo actualizar BCR/CAC.");
+   const warnings=[...(Array.isArray(j?.source_warnings)?j.source_warnings:[]),...(Array.isArray(j?.chicago_warnings)?j.chicago_warnings:[])].filter(Boolean);const partial=j?.status==="PARTIAL"||warnings.length>0;setSyncMsg(partial?`Actualización parcial: ${Number(j?.records_saved||0)} cotizaciones guardadas. Fuentes pendientes: ${warnings.join("; ")||"ver registro de sincronización"}. Histórico conservado y pizarra recargada.`:`Actualización completada: ${Number(j?.records_saved||0)} cotizaciones guardadas. Histórico conservado.`);await load();
   }catch(e){setError(e instanceof Error?e.message:"Error de actualización.")}finally{setSyncing(false)}
  }
  const payloadCodeFor=(q:Quote)=>{
