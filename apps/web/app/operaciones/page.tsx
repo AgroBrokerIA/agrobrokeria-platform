@@ -1955,6 +1955,38 @@ Los datos fiscales, domicilios, calidad, condiciones de entrega, jurisdicción y
         setError("Seleccioná el establecimiento real de destino en el catálogo homologado antes de guardar el contrato.");
         return;
       }
+
+      // Validación conservadora: el destino aceptado debe identificar exactamente
+      // el establecimiento homologado. No usar coincidencias parciales de tokens,
+      // que pueden confundir plantas distintas de una misma empresa.
+      const destinoSeleccionado = destinosHomologados.find(
+        (item) => String(item.id_destino) === String(destinoHomologadoId)
+      );
+      if (!destinoSeleccionado) {
+        setMensaje("");
+        setError("El establecimiento seleccionado ya no está disponible en el catálogo. Volvé a cargarlo.");
+        return;
+      }
+      const normalizarDestinoExacto = (valor: string) =>
+        valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase().replace(/[^A-Z0-9 ]/g, " ")
+          .replace(/\s+/g, " ").trim();
+      const destinoAcuerdoNormalizado = normalizarDestinoExacto(acuerdoDB.destino || "");
+      const nombreDestinoNormalizado = normalizarDestinoExacto(destinoSeleccionado.nombre_establecimiento);
+      const destinoCompletoNormalizado = normalizarDestinoExacto(
+        [destinoSeleccionado.nombre_establecimiento, destinoSeleccionado.localidad, destinoSeleccionado.provincia]
+          .filter(Boolean).join(" ")
+      );
+      if (
+        destinoAcuerdoNormalizado !== nombreDestinoNormalizado &&
+        destinoAcuerdoNormalizado !== destinoCompletoNormalizado
+      ) {
+        setMensaje("");
+        setError(
+          `El destino del Acuerdo Comercial (“${acuerdoDB.destino || "sin informar"}”) no identifica exactamente el establecimiento homologado (“${destinoSeleccionado.nombre_establecimiento} — ${destinoSeleccionado.localidad}, ${destinoSeleccionado.provincia}”). Actualizá el Acuerdo Comercial con el nombre oficial del establecimiento y volvé a confirmarlo por las partes.`
+        );
+        return;
+      }
       const { data: contratoGuardado, error: errorContrato } = await supabase.rpc("guardar_contrato_comercial", {
         p_operacion_id: operacion.id,
         p_datos: {
