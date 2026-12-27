@@ -1,7 +1,7 @@
 import { countWscpeProvinces, wscpeNamespaceForMethod, wscpeSoapAction } from "./wscpe_protocol.ts";
 
-Deno.test("ConsultarProvincias follows the documented HTTP namespace", () => {
-  const expected = "http://serviciosjava.arca.gob.ar/wscpe/";
+Deno.test("ConsultarProvincias follows the documented AFIP namespace", () => {
+  const expected = "http://serviciosjava.afip.gob.ar/wscpe/";
   if (wscpeNamespaceForMethod("ConsultarProvinciasReq") !== expected) {
     throw new Error("ConsultarProvincias namespace does not match the WSCPE manual");
   }
@@ -10,8 +10,8 @@ Deno.test("ConsultarProvincias follows the documented HTTP namespace", () => {
   }
 });
 
-Deno.test("other WSCPE methods retain the HTTPS namespace", () => {
-  const expected = "https://serviciosjava.arca.gob.ar/wscpe/";
+Deno.test("all WSCPE methods use the documented AFIP namespace", () => {
+  const expected = "http://serviciosjava.afip.gob.ar/wscpe/";
   if (wscpeNamespaceForMethod("ConsultarUltNroOrdenReq") !== expected) {
     throw new Error("Other WSCPE methods must retain the HTTPS namespace");
   }
