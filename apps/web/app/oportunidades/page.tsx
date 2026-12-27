@@ -175,6 +175,61 @@ export default function OportunidadesPage(){
     }
    }
   }
+  // Recuperar oportunidades Smart Match persistidas para la empresa activa.
+  // RLS restringe estas filas a los miembros de la empresa involucrada.
+  if(activeProfile?.active_company_id){
+   const activeCompanyId=String(activeProfile.active_company_id);
+   const {data:storedOpportunities,error:storedOpportunityError}=await supabase
+    .from("ai_opportunities")
+    .select("id,company_id,offer_id,buyer_company_id,opportunity_type,title,description,score,confidence,estimated_volume,reasoning,status,detected_at,created_at")
+    .or(`company_id.eq.${activeCompanyId},buyer_company_id.eq.${activeCompanyId}`)
+    .in("status",["NEW","ACTIVE"])
+    .order("score",{ascending:false});
+   if(storedOpportunityError)throw storedOpportunityError;
+   for(const stored of (storedOpportunities||[]) as any[]){
+    const offer=pubs.find(publication=>publication.id===String(stored.offer_id||""));
+    if(!offer)continue;
+    const activeIsPublisher=String(stored.company_id||"")===activeCompanyId;
+    const currentSideIsBuy=activeIsPublisher?isBuy(offer.tipo):isSell(offer.tipo);
+    const counterpartCompanyId=activeIsPublisher?String(stored.buyer_company_id||""):activeCompanyId;
+    const counterpart=pubs.find(other=>{
+     if(other.id===offer.id||!counterpartCompanyId)return false;
+     const ids=[other.empresas?.empresa_company_id,other.empresas?.intermediario_company_id,other.empresas?.publicador_company_id].filter((value):value is string=>Boolean(value));
+     return ids.includes(counterpartCompanyId)
+      && (currentSideIsBuy?isSell(other.tipo):isBuy(other.tipo))
+      && norm(other.productos?.nombre)===norm(offer.productos?.nombre)
+      && (!other.moneda_id||!offer.moneda_id||other.moneda_id===offer.moneda_id);
+    });
+    const buyPublication=isBuy(offer.tipo)?offer:counterpart&&isBuy(counterpart.tipo)?counterpart:null;
+    const sellPublication=isSell(offer.tipo)?offer:counterpart&&isSell(counterpart.tipo)?counterpart:null;
+    const score=Math.max(0,Math.min(100,Number(stored.score)||0));
+    matches.push({
+     id:buyPublication&&sellPublication?[buyPublication.id,sellPublication.id].sort().join(":"):"ai:"+String(stored.id),
+     publicacion_id:offer.id,
+     contactPublicationId:offer.id,
+     empresa_id:activeIsPublisher?String(stored.buyer_company_id||""):String(stored.company_id||""),
+     indice_compatibilidad:score,
+     estado:String(stored.status||"NEW"),
+     creada_en:String(stored.detected_at||stored.created_at||offer.creada_en||""),
+     distancia_km:null,
+     detalles:{
+      compra_id:buyPublication?.id||"",
+      venta_id:sellPublication?.id||"",
+      publicacion_propia_id:counterpart?.id||null,
+      preference_only:!counterpart,
+      interest_operation:currentSideIsBuy?"COMPRA":"VENTA",
+      cantidad_lote_venta:Number(sellPublication?.cantidad_tn||offer.cantidad_tn||0),
+      compra_empresa:buyPublication?.empresas?.representado_razon_social||buyPublication?.empresas?.razon_social||(currentSideIsBuy?"Mi empresa":"Comprador verificado"),
+      venta_empresa:sellPublication?.empresas?.representado_razon_social||sellPublication?.empresas?.razon_social||(!currentSideIsBuy?"Mi empresa":"Vendedor verificado"),
+      producto:offer.productos?.nombre||"Producto",
+      precio_compra:buyPublication?.precio_tn??(currentSideIsBuy?null:offer.precio_tn),
+      precio_venta:sellPublication?.precio_tn??(!currentSideIsBuy?null:offer.precio_tn),
+      explicacion:String(stored.description||"Oportunidad detectada y persistida por el motor Smart Match.")
+     },
+     publicacion:offer
+    });
+   }
+  }
   // Consolidar por pareja compra/venta, no por origen del cálculo. Si el mismo
   // par llega por publicaciones e intereses, conservar la variante formal y el mejor score.
   const uniqueMatches=Array.from(matches.reduce((dedup,match)=>{
