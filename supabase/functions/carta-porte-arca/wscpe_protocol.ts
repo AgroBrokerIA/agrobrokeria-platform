@@ -1,19 +1,16 @@
-// ARCA WSCPE method-specific namespace and SOAPAction helpers.
-// The official WSCPE v2.0.5 manual documents ConsultarProvincias with the
-// HTTP namespace; other methods in the same manual use the HTTPS namespace.
-export function wscpeNamespaceForMethod(method: string): string {
-  return method === "ConsultarProvinciasReq"
-    ? "http://serviciosjava.arca.gob.ar/wscpe/"
-    : "https://serviciosjava.arca.gob.ar/wscpe/";
+// ARCA WSCPE v2.2.3 SOAP namespace and SOAPAction helpers.
+// The current official manual specifies the AFIP service namespace for all methods.
+const WSCPE_NAMESPACE = "http://serviciosjava.afip.gob.ar/wscpe/";
+
+export function wscpeNamespaceForMethod(_method: string): string {
+  return WSCPE_NAMESPACE;
 }
 
 export function wscpeSoapAction(method: string): string {
   const operation = method.replace(/Req$/, "");
-  return wscpeNamespaceForMethod(method)
-    + operation.charAt(0).toLowerCase()
-    + operation.slice(1);
+  return WSCPE_NAMESPACE + operation.charAt(0).toLowerCase() + operation.slice(1);
 }
 
 export function countWscpeProvinces(xml: string): number {
-  return (xml.match(/<(?:[A-Za-z0-9_.-]+:)?provincia(?:\s[^>]*)?>/gi) ?? []).length;
+  return (xml.match(/<(?:[A-Za-z0-9_.-]+:)?provincia(?:\\s[^>]*)?>/gi) ?? []).length;
 }
