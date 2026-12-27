@@ -1968,9 +1968,9 @@ Los datos fiscales, domicilios, calidad, condiciones de entrega, jurisdicción y
         return;
       }
       const normalizarDestinoExacto = (valor: string) =>
-        valor.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
+        valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
           .toUpperCase().replace(/[^A-Z0-9 ]/g, " ")
-          .replace(/\\s+/g, " ").trim();
+          .replace(/\s+/g, " ").trim();
       const destinoAcuerdoNormalizado = normalizarDestinoExacto(acuerdoDB.destino || "");
       const nombreDestinoNormalizado = normalizarDestinoExacto(destinoSeleccionado.nombre_establecimiento);
       const destinoCompletoNormalizado = normalizarDestinoExacto(
